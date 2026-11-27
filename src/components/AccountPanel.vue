@@ -73,7 +73,6 @@ const registerForm = reactive({
 const PLATFORM_LABELS: Record<AccountPlatform, string> = {
   steam: 'Steam',
   epic: 'Epic Games',
-  xbox: 'Xbox',
 }
 
 const signedIn = computed(() => state.value?.signedIn === true)
@@ -469,8 +468,7 @@ function accountErrorMessage(error: unknown): string {
             </li>
           </ul>
           <p class="hint">
-            Steam 会用本机 Steam 客户端与已安装游戏的 AppId 取票据；Epic 打开浏览器完成设备码授权后自动绑定；
-            Xbox 需要 Microsoft Store 渠道的游戏身份，普通桌面进程取不到令牌。
+            Steam 会用本机 Steam 客户端与已安装游戏的 AppId 取票据；Epic 打开浏览器完成设备码授权后自动绑定。
           </p>
         </section>
 

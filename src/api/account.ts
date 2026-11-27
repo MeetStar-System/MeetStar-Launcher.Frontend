@@ -5,7 +5,8 @@ import { invoke, hasHost, IpcError } from './ipc'
  * 浏览器预览下（无宿主）返回未登录状态，界面可正常渲染。
  */
 
-export type AccountPlatform = 'steam' | 'epic' | 'xbox'
+/** 支持的第三方平台。Xbox 已移除（XSTS 需微软 GDK 的 MSIX 包身份，桌面进程拿不到）。 */
+export type AccountPlatform = 'steam' | 'epic'
 
 export interface AccountState {
   signedIn: boolean
