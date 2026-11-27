@@ -9,6 +9,7 @@ import {
   getAccountState,
   getEula,
   getNewsletterStatus,
+  getPlatformStatuses,
   isAccountUnavailable,
   registerAccount,
   setNewsletterStatus,
@@ -20,6 +21,7 @@ import {
   type AccountState,
   type EulaInfo,
   type PlatformBinding,
+  type PlatformStatus,
 } from '../api/account'
 import { isModuleAvailable, MODULE_ACCOUNTS } from '../api/modules'
 
@@ -35,6 +37,7 @@ const unavailable = ref(false)
 const state = ref<AccountState | null>(null)
 const profile = ref<AccountProfile | null>(null)
 const bindings = ref<PlatformBinding[]>([])
+const platformStatuses = ref<Record<string, PlatformStatus>>({})
 const newsletter = ref(false)
 const tab = ref<'signIn' | 'register'>('signIn')
 const eula = ref<EulaInfo | null>(null)
@@ -57,6 +60,14 @@ const PLATFORM_LABELS: Record<AccountPlatform, string> = {
 }
 
 const signedIn = computed(() => state.value?.signedIn === true)
+
+function statusOf(platform: AccountPlatform): PlatformStatus | undefined {
+  return platformStatuses.value[platform]
+}
+
+function bindBlocked(platform: AccountPlatform): boolean {
+  return statusOf(platform)?.ready !== true
+}
 const displayName = computed(
   () =>
     profile.value?.displayName ||
@@ -123,14 +134,16 @@ async function load() {
 
 async function loadAccountData() {
   try {
-    const [accountProfile, accountBindings, subscribed] = await Promise.all([
+    const [accountProfile, accountBindings, subscribed, statuses] = await Promise.all([
       getAccountProfile(),
       getAccountBindings(),
       getNewsletterStatus(),
+      getPlatformStatuses(),
     ])
     profile.value = accountProfile
     bindings.value = accountBindings
     newsletter.value = subscribed
+    platformStatuses.value = Object.fromEntries(statuses.map((item) => [item.platform, item]))
   } catch (error) {
     // 会话失效要从登录态退回表单，其他错误只提示
     if (error instanceof IpcError && error.code === 'ACCOUNT_SESSION_EXPIRED') {
@@ -146,6 +159,7 @@ async function dropSession() {
   state.value = null
   profile.value = null
   bindings.value = []
+  platformStatuses.value = {}
   newsletter.value = false
   emit('changed', null)
 }
@@ -221,7 +235,16 @@ async function doUnbind(platform: AccountPlatform) {
 }
 
 async function doBind(platform: AccountPlatform) {
-  // 票据由平台运行时提供（Steamworks / EOS / 微软身份链），尚未接入时宿主返回 ACCOUNT_UNSUPPORTED
+  // 票据尽量由模块在本机平台上下文取（Steam 已接入）；不可用时按钮本就禁用，
+  // 这里再挡一次，避免程序化调用绕过界面。
+  const status = statusOf(platform)
+  if (!status?.ready) {
+    showSnackbar({
+      message: status?.reason ?? `${PLATFORM_LABELS[platform]} 当前不可用`,
+      withDismissAction: true,
+    })
+    return
+  }
   if (busy.value) return
   busy.value = true
   try {
@@ -320,14 +343,17 @@ function accountErrorMessage(error: unknown): string {
                 <span class="muted">
                   {{ item.linked ? `已绑定 ${item.platformUserId ?? ''}` : '未绑定' }}
                 </span>
+                <span v-if="!item.linked && statusOf(item.platform)?.reason" class="binding-reason">
+                  {{ statusOf(item.platform)?.reason }}
+                </span>
               </div>
               <MiuixButton v-if="item.linked" :disabled="busy" @click="doUnbind(item.platform)">
                 解绑
               </MiuixButton>
               <MiuixButton
                 v-else
-                :disabled="busy"
-                title="需要平台运行时提供票据（Steamworks / EOS / 微软身份链）"
+                :disabled="busy || bindBlocked(item.platform)"
+                :title="statusOf(item.platform)?.reason ?? '使用本机平台会话完成绑定'"
                 @click="doBind(item.platform)"
               >
                 绑定
@@ -335,7 +361,8 @@ function accountErrorMessage(error: unknown): string {
             </li>
           </ul>
           <p class="hint">
-            绑定需要对应平台的运行时票据，当前仅在由该平台启动的场景下可用；点击绑定会返回宿主的能力提示。
+            绑定使用本机平台会话：Steam 需要 Steam 客户端运行且能解析出可用的 AppId；
+            其余平台的授权流程尚未接入时会直接标明原因。
           </p>
         </section>
 
@@ -600,6 +627,12 @@ function accountErrorMessage(error: unknown): string {
 
 .binding-name {
   font-size: 13px;
+}
+
+.binding-reason {
+  font-size: 12px;
+  color: #d8a657;
+  line-height: 1.4;
 }
 
 .row {

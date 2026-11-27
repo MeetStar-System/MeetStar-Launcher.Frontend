@@ -107,6 +107,18 @@ export async function getAccountBindings(): Promise<PlatformBinding[]> {
   return invoke<PlatformBinding[]>('account.bindings')
 }
 
+export interface PlatformStatus {
+  platform: AccountPlatform
+  ready: boolean
+  /** ready=false 时说明缺什么（缺 dll、Steam 未运行等），直接展示给用户 */
+  reason?: string | null
+}
+
+export async function getPlatformStatuses(): Promise<PlatformStatus[]> {
+  if (!hasHost()) return []
+  return invoke<PlatformStatus[]>('account.platforms')
+}
+
 export async function bindPlatform(
   platform: AccountPlatform,
   ticket: PlatformTicket = {},
