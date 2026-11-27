@@ -18,6 +18,11 @@ body,
   height: 100%;
 }
 
+html {
+  /* 内层滚到边界后不再把滚动冒泡到根，否则整块内容会被推着走 */
+  overscroll-behavior: none;
+}
+
 body {
   font-family: var(--font-ui);
   font-size: var(--fs-body);
@@ -25,6 +30,29 @@ body {
   background: var(--canvas);
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  /* 桌面应用：文字默认不可选，只有输入框与显式标记的区域可选 */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 图片与图标不允许被拖出幽灵图 */
+img,
+svg {
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+input,
+textarea,
+[contenteditable],
+.selectable {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
 }
 
 button {
@@ -33,6 +61,7 @@ button {
   background: none;
   border: none;
   cursor: pointer;
+  -webkit-user-select: none;
 }
 
 input,
@@ -51,30 +80,99 @@ svg {
   display: block;
 }
 
+/* 焦点：1px 紧贴元素的环，不用 2px 外扩描边（那会让卡片像被套了个表单框） */
 :focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: 1.5px solid var(--accent);
+  outline-offset: 1px;
 }
 
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* 滚动条：6px，静止时低对比，悬停才加深 */
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-thumb {
   background: var(--line-strong);
-  border: 3px solid transparent;
-  border-radius: 999px;
-  background-clip: content-box;
+  border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--ink-3) 60%, transparent);
-  background-clip: content-box;
+  background: color-mix(in srgb, var(--ink-3) 70%, transparent);
 }
 
 ::-webkit-scrollbar-track {
   background: transparent;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   入场：位移 + 淡入，按 DOM 顺序 28ms 递进；超过 8 项不再叠加
+   ───────────────────────────────────────────────────────────── */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.stagger > * {
+  animation: rise-in var(--dur-enter) var(--ease-out) backwards;
+}
+
+/* 单个元素（如 hero）用同一套入场曲线，但没有递进 */
+.rise {
+  animation: rise-in var(--dur-enter) var(--ease-out) backwards;
+}
+
+.stagger > *:nth-child(1) {
+  animation-delay: calc(var(--stagger) * 0);
+}
+.stagger > *:nth-child(2) {
+  animation-delay: calc(var(--stagger) * 1);
+}
+.stagger > *:nth-child(3) {
+  animation-delay: calc(var(--stagger) * 2);
+}
+.stagger > *:nth-child(4) {
+  animation-delay: calc(var(--stagger) * 3);
+}
+.stagger > *:nth-child(5) {
+  animation-delay: calc(var(--stagger) * 4);
+}
+.stagger > *:nth-child(6) {
+  animation-delay: calc(var(--stagger) * 5);
+}
+.stagger > *:nth-child(7) {
+  animation-delay: calc(var(--stagger) * 6);
+}
+.stagger > *:nth-child(8) {
+  animation-delay: calc(var(--stagger) * 7);
+}
+
+.stagger > *:nth-child(n + 9) {
+  animation-delay: calc(var(--stagger) * 7);
+}
+
+/* 系统要求减少动效时，一律退化为即时切换 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -161,8 +259,17 @@ svg {
   color: var(--ink);
 }
 
+.win-btn:active {
+  background: var(--face-active);
+}
+
 .win-btn.close:hover {
-  background: #c42b1c;
+  background: var(--win-close);
+  color: #fff;
+}
+
+.win-btn.close:active {
+  background: var(--win-close-active);
   color: #fff;
 }
 
@@ -182,15 +289,16 @@ svg {
 
 .rail-item {
   position: relative;
-  width: 44px;
-  height: 44px;
+  width: var(--h-rail-item);
+  height: var(--h-rail-item);
   display: grid;
   place-items: center;
   border-radius: var(--r-control);
   color: var(--ink-3);
   transition:
     background var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
+    color var(--dur-fast) var(--ease),
+    transform var(--dur-press) var(--ease);
 }
 
 .rail-item:hover {
@@ -198,12 +306,22 @@ svg {
   color: var(--ink);
 }
 
+.rail-item:active {
+  transform: scale(0.94);
+}
+
+.rail-item[disabled] {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
 .rail-item[aria-current='page'] {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-soft);
 }
 
-.rail-item[aria-current='page']::before {
+/* 选中指示条常驻，靠 scaleY 收放；不做 opacity 淡出，否则像闪一下 */
+.rail-item::before {
   content: '';
   position: absolute;
   left: -10px;
@@ -212,7 +330,12 @@ svg {
   height: 18px;
   border-radius: 0 2px 2px 0;
   background: var(--accent);
-  transform: translateY(-50%);
+  transform: translateY(-50%) scaleY(0);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+.rail-item[aria-current='page']::before {
+  transform: translateY(-50%) scaleY(1);
 }
 
 .rail-spacer {
@@ -232,6 +355,7 @@ svg {
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 22px 26px 24px;
 }
 
@@ -270,8 +394,8 @@ svg {
   height: var(--h-control);
   padding: 0 10px;
   border-radius: var(--r-control);
-  border: 1px solid var(--line);
-  background: var(--face-sunken);
+  border: 1px solid var(--line-strong);
+  background: var(--face);
   color: var(--ink-3);
   transition:
     border-color var(--dur-fast) var(--ease),
@@ -304,6 +428,22 @@ svg {
   outline: none;
 }
 
+/* 原生搜索框的清除叉会和我们自己的重复 */
+.search input::-webkit-search-cancel-button,
+.search input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.search .kbd {
+  margin-right: -2px;
+}
+
+.search-clear {
+  width: 18px;
+  height: 18px;
+}
+
 /* 状态栏 */
 .statusbar {
   position: relative;
@@ -332,11 +472,18 @@ svg {
   height: 22px;
   border-radius: 6px;
   color: var(--ink-3);
+  transition:
+    background var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
 }
 
 .statusbar-action:hover {
   background: var(--face-hover);
   color: var(--ink);
+}
+
+.statusbar-action:active {
+  background: var(--face-active);
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -353,37 +500,36 @@ svg {
   overflow: hidden;
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 16px;
   height: 124px;
-  padding: 0 20px;
+  padding: 0 18px 0 20px;
   margin-bottom: 18px;
   border-radius: var(--r-panel);
 }
 
-.hero::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: hsl(var(--tone) 54% 62% / 0.18);
-}
-
-html[data-theme='dark'] .hero::before {
-  background: hsl(var(--tone) 44% 34% / 0.14);
-}
-
-.hero-mark {
-  position: absolute;
-  right: 148px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: hsl(var(--tone) 55% 60%);
-  opacity: 0.16;
-  pointer-events: none;
+/* 继续项不靠彩色块，而靠更大的图标与更亮的表面拉开层级 */
+.hero-icon {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: var(--face-sunken);
+  color: var(--ink);
   font-family: var(--font-display);
-  font-size: 116px;
-  font-weight: 700;
-  line-height: 1;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.6px;
+}
+
+.hero-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .hero-body {
@@ -393,8 +539,13 @@ html[data-theme='dark'] .hero::before {
 }
 
 .hero-kicker {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   font-size: var(--fs-meta);
-  color: var(--ink-2);
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  color: var(--accent-text);
 }
 
 .hero-title {
@@ -402,7 +553,7 @@ html[data-theme='dark'] .hero::before {
   font-size: 21px;
   font-weight: 600;
   letter-spacing: -0.3px;
-  margin-top: 3px;
+  margin-top: 4px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -424,6 +575,15 @@ html[data-theme='dark'] .hero::before {
   gap: var(--sp-2);
 }
 
+/* hero 表面比卡片亮，次级图标按钮要提一档才看得见 */
+.hero-actions .icon-btn {
+  color: var(--ink-2);
+}
+
+.hero-actions .icon-btn:hover {
+  color: var(--ink);
+}
+
 .dot {
   width: 2px;
   height: 2px;
@@ -432,54 +592,119 @@ html[data-theme='dark'] .hero::before {
   background: currentColor;
 }
 
-/* 卡片 */
+/* 卡片：外层只负责表面与悬停，主点击区铺满左侧，动作槽固定右侧 */
 .card {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 11px;
   height: var(--h-card);
-  padding: 0 12px;
+  padding: 0 6px 0 12px;
   border-radius: var(--r-card);
   text-align: left;
   transition:
-    background var(--dur-base) var(--ease),
     border-color var(--dur-base) var(--ease),
-    box-shadow var(--dur-base) var(--ease),
-    transform var(--dur-base) var(--ease);
+    box-shadow var(--dur-base) var(--ease);
 }
 
-.card:hover,
-.card:focus-visible {
+.card:hover {
   border-color: var(--line-strong);
   box-shadow:
     inset 0 1px 0 var(--line-top),
-    0 18px 40px -22px rgba(0, 0, 0, 0.55);
-  transform: translateY(-1px);
+    var(--shadow-hover);
 }
 
-.card:active {
-  transform: translateY(0) scale(0.997);
+/* 键盘焦点不用外扩描边，改用描边加强，避免网格里出现一圈金框 */
+.card:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
+}
+
+.card-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 100%;
+  /* 右侧常留动作槽，悬停出现按钮时文字不会跳动 */
+  padding-right: 26px;
+  text-align: left;
+  border-radius: calc(var(--r-card) - 1px);
+  transition: transform var(--dur-press) var(--ease);
+}
+
+.card-main:focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--accent) 62%, transparent);
+  outline-offset: -3px;
+}
+
+.card-main:active {
+  transform: scale(0.994);
+}
+
+.card[aria-busy='true'] .card-main {
+  cursor: progress;
 }
 
 .emblem {
+  position: relative;
   width: 44px;
   height: 44px;
   flex: none;
-  border-radius: var(--r-card);
   display: grid;
   place-items: center;
   overflow: hidden;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--face-sunken);
+  color: var(--ink-2);
   font-family: var(--font-display);
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 600;
-  letter-spacing: -0.5px;
+  letter-spacing: -0.4px;
 }
 
 .emblem img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* 悬停时图标上浮出播放徽标：不占用文字空间，也不改变布局 */
+.emblem-play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, #000 36%, transparent);
+  color: #fff;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.card:hover .emblem-play,
+.card-main:focus-visible .emblem-play {
+  opacity: 1;
+}
+
+/* 启动中：徽标常驻并换成转圈，点击不再重复触发 */
+.card[aria-busy='true'] .emblem-play {
+  opacity: 1;
+  background: color-mix(in srgb, #000 66%, transparent);
+}
+
+.emblem-spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, #fff 32%, transparent);
+  border-top-color: #fff;
+  animation: spin 700ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .card-body {
@@ -506,7 +731,6 @@ html[data-theme='dark'] .hero::before {
   color: var(--ink-3);
   overflow: hidden;
   white-space: nowrap;
-  transition: opacity var(--dur-fast) var(--ease);
 }
 
 .card-meta span:last-child {
@@ -514,35 +738,7 @@ html[data-theme='dark'] .hero::before {
   text-overflow: ellipsis;
 }
 
-.card-launch {
-  position: absolute;
-  right: 42px;
-  top: 50%;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: var(--fs-meta);
-  font-weight: 600;
-  opacity: 0;
-  transform: translateY(-50%) translateX(4px);
-  transition:
-    opacity var(--dur-fast) var(--ease),
-    transform var(--dur-fast) var(--ease);
-  pointer-events: none;
-}
-
-.card:hover .card-launch,
-.card:focus-visible .card-launch {
-  opacity: 1;
-  transform: translateY(-50%) translateX(0);
-}
-
+/* 动作槽：固定位置，默认隐形，悬停或键盘进入时出现 */
 .card-more {
   position: absolute;
   right: 6px;
@@ -572,9 +768,8 @@ html[data-theme='dark'] .hero::before {
   color: var(--ink);
 }
 
-/* 悬停时让出右侧空间给动作 */
-.card:hover .card-meta {
-  opacity: 0;
+.card-more:active {
+  transform: translateY(-50%) scale(0.92);
 }
 
 .add-tile {
@@ -584,7 +779,7 @@ html[data-theme='dark'] .hero::before {
   height: var(--h-card);
   padding: 0 12px;
   border-radius: var(--r-card);
-  border: 1px dashed var(--line-strong);
+  border: 1px dashed color-mix(in srgb, var(--ink-3) 62%, transparent);
   color: var(--ink-3);
   text-align: left;
   transition:
@@ -595,7 +790,7 @@ html[data-theme='dark'] .hero::before {
 
 .add-tile:hover {
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-soft);
 }
 
@@ -606,7 +801,7 @@ html[data-theme='dark'] .hero::before {
   display: grid;
   place-items: center;
   border-radius: var(--r-card);
-  border: 1px dashed var(--line-strong);
+  border: 1px dashed color-mix(in srgb, var(--ink-3) 62%, transparent);
 }
 
 .add-tile-text {
@@ -614,22 +809,22 @@ html[data-theme='dark'] .hero::before {
   font-weight: 500;
 }
 
-/* 空状态：左对齐的一块面板，不做居中大字 */
+/* 空状态：左对齐的一块表面。不用虚线框——虚线是「拖放区」的语言，
+   而拖放还没接宿主，先不承诺做不到的事 */
 .empty {
   display: flex;
   flex-direction: column;
-  max-width: 560px;
-  padding: 36px;
+  width: 520px;
+  max-width: 100%;
+  padding: 30px 32px 28px;
   border-radius: var(--r-panel);
-  border: 1px dashed var(--line-strong);
-  background: var(--face-sunken);
 }
 
 .empty-icon {
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   color: var(--ink-3);
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 
 .empty h2 {
@@ -643,7 +838,7 @@ html[data-theme='dark'] .hero::before {
   font-size: var(--fs-sm);
   color: var(--ink-2);
   line-height: 1.75;
-  max-width: 460px;
+  max-width: 400px;
 }
 
 .empty-actions {
@@ -655,7 +850,8 @@ html[data-theme='dark'] .hero::before {
 
 .empty-steps {
   display: flex;
-  gap: var(--sp-5);
+  justify-content: space-between;
+  gap: var(--sp-4);
   margin-top: 22px;
   padding-top: 18px;
   border-top: 1px solid var(--line);

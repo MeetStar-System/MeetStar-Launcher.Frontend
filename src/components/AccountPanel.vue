@@ -460,10 +460,11 @@ function accountErrorMessage(error: unknown): string {
                 <div class="row-body">
                   <div class="row-title">{{ PLATFORM_LABELS[item.platform] }}</div>
                   <div class="row-sub">
-                    {{ item.linked ? `已绑定 ${item.platformUserId ?? ''}` : '未绑定' }}
-                  </div>
-                  <div v-if="!item.linked && statusOf(item.platform)?.reason" class="row-sub warn">
-                    {{ statusOf(item.platform)?.reason }}
+                    {{
+                      item.linked
+                        ? `已绑定 ${item.platformUserId ?? ''}`
+                        : (statusOf(item.platform)?.reason ?? '未绑定')
+                    }}
                   </div>
                 </div>
                 <Btn v-if="item.linked" size="sm" :disabled="busy" @click="doUnbind(item.platform)">
@@ -714,7 +715,7 @@ function accountErrorMessage(error: unknown): string {
   font-size: 15px;
   font-weight: 600;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
@@ -786,16 +787,18 @@ function accountErrorMessage(error: unknown): string {
 
 .row-sub {
   font-size: var(--fs-meta);
-  color: var(--ink-3);
-  margin-top: 1px;
+  color: var(--ink-2);
+  margin-top: 2px;
+  line-height: 1.45;
+  /* 未绑定的原因可能较长：最多两行，超出省略，不把行高撑破 */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .row-sub.warn {
-  color: color-mix(in srgb, var(--accent) 85%, var(--ink));
-  white-space: normal;
+  color: var(--danger);
 }
 
 .brand-glyph {
@@ -840,7 +843,7 @@ function accountErrorMessage(error: unknown): string {
 .chip.active {
   border-color: color-mix(in srgb, var(--accent) 65%, transparent);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .note {
@@ -856,7 +859,7 @@ function accountErrorMessage(error: unknown): string {
   padding: 3px;
   border-radius: var(--r-control);
   border: 1px solid var(--line);
-  background: var(--face-sunken);
+  background: var(--face);
   width: fit-content;
 }
 
@@ -910,8 +913,34 @@ function accountErrorMessage(error: unknown): string {
   cursor: pointer;
 }
 
-.check input {
-  accent-color: var(--accent);
+/* 自绘复选框：原生控件的方圆角、尺寸和勾色都跟界面不搭 */
+.check input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 15px;
+  height: 15px;
+  flex: none;
+  display: inline-block;
+  border-radius: 4px;
+  border: 1px solid var(--line-strong);
+  background: var(--face-active);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+
+.check input[type='checkbox']:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.check input[type='checkbox']:checked {
+  border-color: var(--accent);
+  background-color: var(--accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.6 6.3l2.1 2.1 4.7-5' fill='none' stroke='%23fff' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-size: 11px 11px;
+  background-position: center;
+  background-repeat: no-repeat;
 }
 
 .eula-body {
@@ -935,7 +964,7 @@ function accountErrorMessage(error: unknown): string {
 
 .epic-uri {
   font-size: var(--fs-sm);
-  color: var(--accent);
+  color: var(--accent-text);
   overflow-wrap: anywhere;
   text-align: center;
 }

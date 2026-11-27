@@ -21,8 +21,8 @@
   transition:
     background var(--dur-fast) var(--ease),
     border-color var(--dur-fast) var(--ease),
-    transform var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
+    color var(--dur-fast) var(--ease),
+    transform var(--dur-press) var(--ease);
 }
 
 .btn:hover {
@@ -30,9 +30,14 @@
   border-color: var(--line-strong);
 }
 
+/* 按下是「压下去」而不是「挪一下」：位移会带来 1px 抖动，缩放只影响自身 */
 .btn:active {
-  transform: translateY(0.5px);
+  transform: scale(0.97);
   background: var(--face-active);
+}
+
+.btn svg {
+  flex: none;
 }
 
 .btn-primary {
@@ -99,12 +104,18 @@
   color: var(--ink-3);
   transition:
     background var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
+    color var(--dur-fast) var(--ease),
+    transform var(--dur-press) var(--ease);
 }
 
 .icon-btn:hover {
   background: var(--face-hover);
   color: var(--ink);
+}
+
+.icon-btn:active {
+  transform: scale(0.92);
+  background: var(--face-active);
 }
 
 /* 表单 */
@@ -141,7 +152,7 @@
   padding: 0 10px;
   border-radius: var(--r-control);
   border: 1px solid var(--line-strong);
-  background: var(--face-sunken);
+  background: var(--face);
   color: var(--ink);
   font-family: inherit;
   font-size: var(--fs-sm);
@@ -271,7 +282,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 2px 18px 4px;
+  padding: 6px 18px 4px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -376,12 +387,21 @@
   align-items: center;
   gap: 9px;
   width: 100%;
-  height: 30px;
+  height: var(--h-menu-item);
   padding: 0 9px;
   border-radius: 6px;
   color: var(--ink-2);
   font-size: var(--fs-sm);
   text-align: left;
+  transition:
+    background var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.menu-item svg {
+  flex: none;
+  opacity: 0.72;
+  transition: opacity var(--dur-fast) var(--ease);
 }
 
 .menu-item:hover,
@@ -389,6 +409,11 @@
   background: var(--face-hover);
   color: var(--ink);
   outline: none;
+}
+
+.menu-item:hover svg,
+.menu-item:focus-visible svg {
+  opacity: 1;
 }
 
 .menu-item.danger {
@@ -444,7 +469,7 @@
 
 .snackbar-action {
   flex: none;
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: var(--fs-sm);
   font-weight: 600;
   padding: 2px 6px;
@@ -506,14 +531,21 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 键帽：底边比其余三边深一档，接近 Windows 的按键观感 */
 .kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 4px;
+  border: 1px solid var(--line-strong);
+  background: var(--face-active);
+  color: var(--ink-2);
   font-family: var(--font-mono);
   font-size: 10px;
   line-height: 1;
-  padding: 3px 5px;
-  border-radius: 4px;
-  border: 1px solid var(--line);
-  color: var(--ink-3);
 }
 
 .section-label {
@@ -521,4 +553,31 @@
   font-weight: 600;
   color: var(--ink-3);
   margin-bottom: var(--sp-2);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   提示气泡：替代原生 title。定位由组件写入 left/top，
+   这里只负责观感；动画只动 opacity，避免与定位 transform 打架。
+   ───────────────────────────────────────────────────────────── */
+.tooltip {
+  position: fixed;
+  z-index: 90;
+  max-width: 280px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--raised);
+  color: var(--ink);
+  font-size: var(--fs-meta);
+  line-height: 1.45;
+  white-space: nowrap;
+  box-shadow: var(--shadow-pop);
+  pointer-events: none;
+  animation: tooltip-in var(--dur-fast) var(--ease);
+}
+
+@keyframes tooltip-in {
+  from {
+    opacity: 0;
+  }
 }

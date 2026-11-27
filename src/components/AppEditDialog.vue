@@ -176,7 +176,7 @@ async function browseImage() {
             />
             <Btn @click="browseImage">浏览</Btn>
           </div>
-          <span class="field-hint">留空时用品名首字母，颜色按名称自动派生。</span>
+          <span class="field-hint">留空时用品名首字母。</span>
         </div>
       </template>
     </div>
@@ -205,10 +205,10 @@ async function browseImage() {
   flex: none;
   display: grid;
   place-items: center;
-  border-radius: var(--r-control);
-  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  border: 1px solid var(--line);
   background: var(--face-sunken);
-  color: var(--ink-3);
+  color: var(--ink-2);
   overflow: hidden;
 }
 

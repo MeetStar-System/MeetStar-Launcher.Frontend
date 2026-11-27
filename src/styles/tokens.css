@@ -16,11 +16,14 @@
   /* 尺寸：窗口骨架 */
   --h-titlebar: 36px;
   --h-rail: 64px;
+  --h-rail-item: 44px;
   --h-statusbar: 30px;
   --h-control: 32px;
   --h-control-lg: 36px;
   --h-card: 82px;
+  --h-menu-item: 32px;
   --h-field: 48px;
+  --w-drawer: 400px;
 
   /* 圆角三档 */
   --r-control: 8px;
@@ -42,11 +45,15 @@
   --fs-title: 15px;
   --fs-page: 20px;
 
-  /* 动效两档：状态反馈用 fast，层级切换用 base */
+  /* 动效三档：press 是按下反馈，fast 是状态切换，base 是层级切换 */
+  --dur-press: 70ms;
   --dur-fast: 110ms;
   --dur-base: 170ms;
   --ease: cubic-bezier(0.2, 0.8, 0.3, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  /* 入场：位移 + 淡入，间隔 28ms 递进（超过 8 项不再叠加延迟） */
+  --dur-enter: 200ms;
+  --stagger: 28ms;
 
   /* 亮色（默认） */
   --canvas: #e9edf3;
@@ -62,16 +69,23 @@
   --ink-2: #55606f;
   --ink-3: #7d8797;
   --accent: #bb8626;
+  /* 金色当文字用时对比不足（#bb8626 on 白 ≈ 3.5:1），文字另给一档更深的 */
+  --accent-text: #96681a;
   --accent-soft: rgba(187, 134, 38, 0.14);
-  --accent-ink: #fffdf7;
+  --accent-ink: #1c1404;
   --success: #1f8f55;
   --danger: #c33a2c;
   --shadow-card: 0 10px 26px -20px rgba(16, 22, 32, 0.5);
+  --shadow-hover: 0 14px 30px -22px rgba(16, 22, 32, 0.42);
   --shadow-pop: 0 28px 60px -24px rgba(16, 22, 32, 0.4);
   --scrim: rgba(20, 26, 36, 0.36);
   --shadow-edge: -28px 0 64px -34px rgba(16, 22, 32, 0.34);
   --raised: #ffffff;
   --noise-opacity: 0.05;
+
+  /* 窗口按钮：跟随 Windows 的固定色，不参与明暗主题 */
+  --win-close: #c42b1c;
+  --win-close-active: #b02618;
 }
 
 html[data-theme='dark'] {
@@ -79,9 +93,9 @@ html[data-theme='dark'] {
 
   --canvas: #080a0e;
   --canvas-2: #0c0f15;
-  --face: rgba(255, 255, 255, 0.045);
-  --face-hover: rgba(255, 255, 255, 0.075);
-  --face-active: rgba(255, 255, 255, 0.11);
+  --face: rgba(255, 255, 255, 0.07);
+  --face-hover: rgba(255, 255, 255, 0.105);
+  --face-active: rgba(255, 255, 255, 0.145);
   --face-sunken: rgba(0, 0, 0, 0.22);
   --line: rgba(255, 255, 255, 0.075);
   --line-strong: rgba(255, 255, 255, 0.16);
@@ -90,11 +104,13 @@ html[data-theme='dark'] {
   --ink-2: #98a3b4;
   --ink-3: #66707f;
   --accent: #e3b25e;
+  --accent-text: #e3b25e;
   --accent-soft: rgba(227, 178, 94, 0.14);
   --accent-ink: #171004;
   --success: #4ec98a;
   --danger: #e0574a;
   --shadow-card: 0 12px 32px -18px rgba(0, 0, 0, 0.9);
+  --shadow-hover: 0 20px 44px -24px rgba(0, 0, 0, 0.9);
   --shadow-pop: 0 24px 64px -20px rgba(0, 0, 0, 0.85);
   --scrim: rgba(6, 8, 12, 0.5);
   --shadow-edge: -28px 0 64px -30px rgba(0, 0, 0, 0.8);

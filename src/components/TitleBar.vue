@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import Icon from './ui/Icon.vue'
+import Tooltip from './ui/Tooltip.vue'
 import { isDesktop, minimizeWindow, toggleMaximizeWindow, closeWindow } from '../api/bridge'
 
-const props = defineProps<{
+defineProps<{
   accountLabel: string
   accountAvailable: boolean
   accountInitial: string
+  accountActive: boolean
 }>()
 const emit = defineEmits<{ account: [] }>()
 
@@ -21,25 +23,24 @@ async function onToggleMaximize() {
 <template>
   <header class="titlebar">
     <div class="brand">
-      <Icon class="brand-mark" name="mark" :size="18" />
+      <Icon class="brand-mark" name="mark" :size="17" />
       <span class="brand-name">MeetStar</span>
     </div>
-    <span class="brand-sep" />
-    <span class="brand-sub">LAUNCHER</span>
 
     <div class="titlebar-right">
-      <button
-        type="button"
-        class="title-account"
-        :title="accountAvailable ? '账户' : '账户模块不可用'"
-        @click="emit('account')"
+      <Tooltip
+        :content="accountAvailable ? '账户' : '账户模块不可用'"
+        :disabled="accountActive"
+        side="bottom"
       >
-        <span class="avatar" :class="{ muted: !accountAvailable }">
-          <template v-if="accountInitial">{{ accountInitial }}</template>
-          <Icon v-else name="user" :size="11" />
-        </span>
-        <span class="account-text">{{ accountLabel }}</span>
-      </button>
+        <button type="button" class="title-account" aria-label="账户" @click="emit('account')">
+          <span class="avatar" :class="{ muted: !accountAvailable }">
+            <template v-if="accountInitial">{{ accountInitial }}</template>
+            <Icon v-else name="user" :size="11" />
+          </span>
+          <span class="account-text">{{ accountLabel }}</span>
+        </button>
+      </Tooltip>
 
       <div v-if="desktop" class="win-controls">
         <button type="button" class="win-btn" aria-label="最小化" @click="minimizeWindow()">
@@ -103,29 +104,18 @@ async function onToggleMaximize() {
 .brand {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: 7px;
 }
 
 .brand-mark {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .brand-name {
   font-family: var(--font-display);
   font-size: 12.5px;
-  letter-spacing: 0.2px;
-}
-
-.brand-sep {
-  width: 1px;
-  height: 12px;
-  background: var(--line);
-}
-
-.brand-sub {
-  font-size: var(--fs-meta);
-  color: var(--ink-3);
-  letter-spacing: 0.4px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
 }
 
 .title-account {
@@ -147,6 +137,10 @@ async function onToggleMaximize() {
   color: var(--ink);
 }
 
+.title-account:active {
+  background: var(--face-active);
+}
+
 .avatar {
   width: 20px;
   height: 20px;
@@ -157,7 +151,7 @@ async function onToggleMaximize() {
   font-size: 10px;
   font-weight: 600;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
 }
 

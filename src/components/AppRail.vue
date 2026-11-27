@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import Icon from './ui/Icon.vue'
+import Tooltip from './ui/Tooltip.vue'
 
 /**
  * 左侧图标栏：只有"去处"（应用 / 账户）放在这里，
@@ -11,30 +12,43 @@ const emit = defineEmits<{ apps: []; account: []; config: [] }>()
 
 <template>
   <nav class="rail" aria-label="主导航">
-    <button type="button" class="rail-item" aria-current="page" title="应用" @click="emit('apps')">
-      <Icon name="apps" :size="20" />
-    </button>
-    <button
-      type="button"
-      class="rail-item"
-      :aria-current="accountActive ? 'page' : undefined"
-      title="账户"
-      @click="emit('account')"
-    >
-      <Icon name="user" :size="20" />
-    </button>
+    <Tooltip content="应用" side="right">
+      <button
+        type="button"
+        class="rail-item"
+        :aria-current="accountActive ? undefined : 'page'"
+        aria-label="应用"
+        @click="emit('apps')"
+      >
+        <Icon name="apps" :size="20" />
+      </button>
+    </Tooltip>
+
+    <Tooltip content="账户" side="right">
+      <button
+        type="button"
+        class="rail-item"
+        :aria-current="accountActive ? 'page' : undefined"
+        aria-label="账户"
+        @click="emit('account')"
+      >
+        <Icon name="user" :size="20" />
+      </button>
+    </Tooltip>
 
     <span class="rail-spacer" />
     <span class="rail-divider" />
-    <button
-      type="button"
-      class="rail-item"
-      title="打开配置目录"
-      :disabled="configDisabled"
-      :style="configDisabled ? { opacity: 0.4, pointerEvents: 'none' } : undefined"
-      @click="emit('config')"
-    >
-      <Icon name="folder" :size="19" />
-    </button>
+
+    <Tooltip :content="configDisabled ? '仅桌面端可用' : '打开配置目录'" side="right">
+      <button
+        type="button"
+        class="rail-item"
+        aria-label="打开配置目录"
+        :disabled="configDisabled"
+        @click="emit('config')"
+      >
+        <Icon name="folder" :size="19" />
+      </button>
+    </Tooltip>
   </nav>
 </template>

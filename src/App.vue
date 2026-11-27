@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import TitleBar from './components/TitleBar.vue'
 import AppRail from './components/AppRail.vue'
 import AppCard from './components/AppCard.vue'
@@ -11,6 +11,7 @@ import Icon from './components/ui/Icon.vue'
 import Menu from './components/ui/Menu.vue'
 import ModalDialog from './components/ui/ModalDialog.vue'
 import ToastHost from './components/ui/ToastHost.vue'
+import Tooltip from './components/ui/Tooltip.vue'
 import { notify } from './components/ui/toast'
 import type { MenuItem } from './components/ui/menu'
 import { loadApps, saveApps, launchApp, openConfigFolder, isDesktop, IpcError } from './api/bridge'
@@ -36,7 +37,11 @@ const accountLabel = ref('登录账户')
 const accountAvailable = ref(true)
 
 const query = ref('')
+const searchEl = ref<HTMLInputElement | null>(null)
 const menu = ref<{ x: number; y: number; app: LauncherApp } | null>(null)
+
+/** 正在启动的应用名：卡片据此显示转圈并忽略重复点击 */
+const launching = ref<string | null>(null)
 
 /** 上次启动记录：宿主没有"运行状态"通道，前端自己记一份，仅用于 hero */
 const LAST_LAUNCH_KEY = 'meetstar.last'
@@ -63,8 +68,7 @@ const heroApp = computed(() => {
   if (!lastLaunch.value || query.value.trim() !== '') return null
   return apps.value.find((item) => item.name === lastLaunch.value?.name) ?? null
 })
-const heroTone = computed(() => hueOf(heroApp.value?.name ?? ''))
-const heroStyle = computed(() => ({ '--tone': String(heroTone.value) }) as Record<string, string>)
+const heroInitial = computed(() => heroApp.value?.name.trim().charAt(0).toUpperCase() || '')
 const heroRelative = computed(() => relativeTime(lastLaunch.value?.at ?? 0))
 
 const menuItems: MenuItem[] = [
@@ -74,6 +78,8 @@ const menuItems: MenuItem[] = [
 ]
 
 onMounted(async () => {
+  window.addEventListener('keydown', onGlobalKey)
+
   try {
     apps.value = await loadApps()
   } catch (error) {
@@ -83,6 +89,27 @@ onMounted(async () => {
 
   await initializeAccount()
 })
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onGlobalKey)
+})
+
+/** Ctrl+K 聚焦搜索；Esc 清空关键字。都是启动器里最常用的两个键 */
+function onGlobalKey(event: KeyboardEvent) {
+  if (event.key === 'Escape' && query.value) {
+    query.value = ''
+    return
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault()
+    focusSearch()
+  }
+}
+
+function focusSearch() {
+  searchEl.value?.focus()
+  searchEl.value?.select()
+}
 
 /**
  * 启动时先确认账户模块是否随包分发，再尝试静默续期（记住登录）。
@@ -174,13 +201,27 @@ async function confirmDelete() {
   }
 }
 
+/** 启动再快也让转圈留够时间，否则用户看不到任何反馈 */
+const MIN_LAUNCH_FEEDBACK = 420
+
 async function onLaunch(app: LauncherApp) {
+  if (launching.value) return
+
+  launching.value = app.name
+  const startedAt = Date.now()
   try {
     await launchApp(app.name)
     lastLaunch.value = { name: app.name, at: Date.now() }
     writeLastLaunch(lastLaunch.value)
+
+    const elapsed = Date.now() - startedAt
+    if (elapsed < MIN_LAUNCH_FEEDBACK) {
+      await new Promise((resolve) => setTimeout(resolve, MIN_LAUNCH_FEEDBACK - elapsed))
+    }
   } catch (error) {
     notify(errorMessage(error), { dismissible: true })
+  } finally {
+    launching.value = null
   }
 }
 
@@ -230,12 +271,6 @@ function writeLastLaunch(value: { name: string; at: number }) {
   }
 }
 
-function hueOf(name: string) {
-  let hash = 0
-  for (const char of name) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) % 360
-  return hash
-}
-
 function relativeTime(at: number) {
   const minutes = Math.round((Date.now() - at) / 60000)
   if (minutes < 1) return '刚刚'
@@ -266,6 +301,7 @@ function errorMessage(error: unknown): string {
       :account-label="accountLabel"
       :account-available="accountAvailable"
       :account-initial="accountInitial"
+      :account-active="accountOpen"
       @account="accountOpen = true"
     />
 
@@ -286,20 +322,27 @@ function errorMessage(error: unknown): string {
           <div class="page-tools">
             <label v-if="showSearch" class="search">
               <Icon name="search" :size="14" />
-              <input v-model="query" type="search" placeholder="搜索应用" aria-label="搜索应用" />
+              <input
+                ref="searchEl"
+                v-model="query"
+                type="search"
+                placeholder="搜索应用"
+                aria-label="搜索应用"
+              />
               <button
                 v-if="query"
                 type="button"
-                class="icon-btn"
+                class="icon-btn search-clear"
                 aria-label="清空搜索"
-                style="width: 18px; height: 18px"
-                @click="query = ''"
+                @click.prevent="query = ''"
               >
                 <Icon name="close" :size="11" />
               </button>
+              <span v-else class="kbd">Ctrl K</span>
             </label>
 
-            <Btn v-if="apps.length" variant="primary" @click="openAdd">
+            <!-- 列表非空时「添加」不是主操作：页面只留 hero 的启动一个强焦点 -->
+            <Btn v-if="apps.length" @click="openAdd">
               <Icon name="plus" :size="13" />
               添加应用
             </Btn>
@@ -308,13 +351,19 @@ function errorMessage(error: unknown): string {
 
         <section
           v-if="heroApp"
-          class="hero glass"
-          :style="heroStyle"
+          class="hero glass rise"
           @contextmenu.prevent="openMenu(heroApp, $event.clientX, $event.clientY)"
         >
-          <span class="hero-mark">{{ heroApp.name.trim().charAt(0).toUpperCase() }}</span>
+          <span class="hero-icon">
+            <img v-if="heroApp.iconPath" :src="heroApp.iconPath" alt="" />
+            <template v-else>{{ heroInitial }}</template>
+          </span>
+
           <div class="hero-body">
-            <div class="hero-kicker">继续游戏</div>
+            <div class="hero-kicker">
+              <Icon name="play" :size="10" />
+              继续游戏
+            </div>
             <div class="hero-title">{{ heroApp.name }}</div>
             <div class="hero-meta">
               <span>上次启动</span>
@@ -322,28 +371,31 @@ function errorMessage(error: unknown): string {
               <span>{{ heroRelative }}</span>
             </div>
           </div>
+
           <div class="hero-actions">
-            <Btn variant="primary" size="lg" @click="onLaunch(heroApp)">
+            <Btn
+              variant="primary"
+              size="lg"
+              :disabled="launching !== null"
+              @click="onLaunch(heroApp)"
+            >
               <Icon name="play" :size="11" />
               启动
             </Btn>
-            <button
-              type="button"
-              class="icon-btn"
-              title="编辑"
-              aria-label="编辑"
-              @click="openEdit(heroApp)"
-            >
-              <Icon name="edit" :size="15" />
-            </button>
+            <Tooltip content="编辑" side="bottom">
+              <button type="button" class="icon-btn" aria-label="编辑" @click="openEdit(heroApp)">
+                <Icon name="edit" :size="15" />
+              </button>
+            </Tooltip>
           </div>
         </section>
 
-        <div v-if="filtered.length" class="grid">
+        <div v-if="filtered.length" class="grid stagger">
           <AppCard
             v-for="app in filtered"
             :key="app.name"
             :app="app"
+            :busy="launching === app.name"
             @launch="onLaunch(app)"
             @edit="openEdit(app)"
             @menu="(x, y) => openMenu(app, x, y)"
@@ -357,8 +409,8 @@ function errorMessage(error: unknown): string {
 
         <div v-else-if="query" class="no-result">没有匹配「{{ query }}」的应用</div>
 
-        <div v-else class="empty">
-          <Icon class="empty-icon" name="inbox" :size="40" />
+        <div v-else class="empty glass">
+          <Icon class="empty-icon" name="inbox" :size="36" />
           <h2>还没有添加应用</h2>
           <p>选择一个 exe 加入启动器，图标和启动参数都可以自己指定。</p>
 
