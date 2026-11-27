@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue'
-import { MiuixDialog, MiuixInput, MiuixButton } from 'miuix-vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { pickExecutable, pickFolder, pickImage } from '../api/bridge'
+import Input from './ui/Input.vue'
+import Btn from './ui/Btn.vue'
+import Icon from './ui/Icon.vue'
+import ModalDialog from './ui/ModalDialog.vue'
 import type { LauncherApp } from '../types'
 
 const props = defineProps<{ visible: boolean; app: LauncherApp | null; takenNames: string[] }>()
@@ -19,7 +22,7 @@ const emptyForm = (): LauncherApp => ({
   iconPath: '',
 })
 
-// 表单内部全部使用 string（可选字段的 null 只在保存时产生，MiuixInput 不接受 null）
+// 表单内部全部使用 string：可选字段的 null 只在保存时产生
 const form = reactive({
   name: '',
   executablePath: '',
@@ -27,6 +30,7 @@ const form = reactive({
   workingDirectory: '',
   iconPath: '',
 })
+const showMore = ref(false)
 const isNew = computed(() => props.app === null)
 
 const nameError = computed(() => {
@@ -40,23 +44,27 @@ const canSave = computed(
   () => form.name.trim() !== '' && form.executablePath.trim() !== '' && nameError.value === '',
 )
 
+const iconPreview = computed(() => form.iconPath?.trim() ?? '')
+
 watch(
   () => props.visible,
   (visible) => {
-    if (visible) {
-      const source = props.app ?? emptyForm()
-      Object.assign(form, {
-        name: source.name,
-        executablePath: source.executablePath,
-        arguments: source.arguments ?? '',
-        workingDirectory: source.workingDirectory ?? '',
-        iconPath: source.iconPath ?? '',
-      })
-    }
+    if (!visible) return
+    const source = props.app ?? emptyForm()
+    Object.assign(form, {
+      name: source.name,
+      executablePath: source.executablePath,
+      arguments: source.arguments ?? '',
+      workingDirectory: source.workingDirectory ?? '',
+      iconPath: source.iconPath ?? '',
+    })
+    // 编辑已有应用时，如果可选字段有值就直接展开，避免"看不到自己填过什么"
+    showMore.value = Boolean(form.arguments || form.workingDirectory || form.iconPath)
   },
 )
 
 function save() {
+  if (!canSave.value) return
   emit('save', {
     ...form,
     name: form.name.trim(),
@@ -65,6 +73,13 @@ function save() {
     workingDirectory: form.workingDirectory?.trim() || null,
     iconPath: form.iconPath?.trim() || null,
   })
+}
+
+function onEnter(event: KeyboardEvent) {
+  // 只在输入框里回车才提交，避免在"浏览"按钮上回车误触发
+  if ((event.target as HTMLElement).tagName !== 'INPUT') return
+  event.preventDefault()
+  save()
 }
 
 async function browseExecutable() {
@@ -84,59 +99,97 @@ async function browseImage() {
 </script>
 
 <template>
-  <MiuixDialog
-    :model-value="visible"
+  <ModalDialog
+    :open="visible"
     :title="isNew ? '添加应用' : '编辑应用'"
-    @update:model-value="emit('update:visible', $event)"
+    :width="460"
+    @close="emit('update:visible', false)"
   >
-    <div class="form">
+    <div class="form" @keydown.enter="onEnter">
       <div class="field">
-        <span class="label">名称</span>
-        <MiuixInput v-model="form.name" placeholder="应用显示名称" />
-        <span v-if="nameError" class="error">{{ nameError }}</span>
+        <label class="field-label" for="app-name">名称</label>
+        <Input
+          id="app-name"
+          v-model="form.name"
+          placeholder="应用显示名称"
+          :invalid="nameError !== ''"
+          autofocus
+        />
+        <span v-if="nameError" class="field-error">{{ nameError }}</span>
       </div>
 
       <div class="field">
-        <span class="label">可执行文件</span>
-        <div class="row">
-          <MiuixInput v-model="form.executablePath" placeholder="exe 路径" class="grow" />
-          <MiuixButton class="pick" @click="browseExecutable">浏览</MiuixButton>
-        </div>
-      </div>
-
-      <div class="field">
-        <span class="label">启动参数</span>
-        <MiuixInput v-model="form.arguments" placeholder="可选" />
-      </div>
-
-      <div class="field">
-        <span class="label">工作目录</span>
-        <div class="row">
-          <MiuixInput
-            v-model="form.workingDirectory"
-            placeholder="可选，默认 exe 所在目录"
+        <label class="field-label" for="app-exe">可执行文件</label>
+        <div class="field-row">
+          <Input
+            id="app-exe"
+            v-model="form.executablePath"
             class="grow"
+            placeholder="选择或粘贴 exe 路径"
           />
-          <MiuixButton class="pick" @click="browseFolder">浏览</MiuixButton>
+          <Btn @click="browseExecutable">浏览</Btn>
         </div>
       </div>
 
-      <div class="field">
-        <span class="label">图标</span>
-        <div class="row">
-          <MiuixInput v-model="form.iconPath" placeholder="可选，png/ico 图片路径" class="grow" />
-          <MiuixButton class="pick" @click="browseImage">浏览</MiuixButton>
-        </div>
-      </div>
+      <button
+        type="button"
+        class="disclosure"
+        :aria-expanded="showMore"
+        @click="showMore = !showMore"
+      >
+        <Icon name="chevron" :size="12" />
+        <span>更多选项</span>
+        <span v-if="!showMore" class="disclosure-note">启动参数、工作目录、图标</span>
+      </button>
 
-      <div class="actions">
-        <MiuixButton v-if="!isNew" @click="emit('delete', form.name)">删除</MiuixButton>
-        <span class="spacer" />
-        <MiuixButton @click="emit('update:visible', false)">取消</MiuixButton>
-        <MiuixButton type="primary" :disabled="!canSave" @click="save">保存</MiuixButton>
-      </div>
+      <template v-if="showMore">
+        <div class="field">
+          <label class="field-label" for="app-args">启动参数</label>
+          <Input id="app-args" v-model="form.arguments" placeholder="可选，例如 -force-d3d12" />
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="app-cwd">工作目录</label>
+          <div class="field-row">
+            <Input
+              id="app-cwd"
+              v-model="form.workingDirectory"
+              class="grow"
+              placeholder="可选，默认 exe 所在目录"
+            />
+            <Btn @click="browseFolder">浏览</Btn>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="app-icon">图标</label>
+          <div class="field-row">
+            <span class="icon-preview">
+              <img v-if="iconPreview" :src="iconPreview" alt="" />
+              <Icon v-else name="gamepad" :size="18" />
+            </span>
+            <Input
+              id="app-icon"
+              v-model="form.iconPath"
+              class="grow"
+              placeholder="可选，png / ico 图片路径"
+            />
+            <Btn @click="browseImage">浏览</Btn>
+          </div>
+          <span class="field-hint">留空时用品名首字母，颜色按名称自动派生。</span>
+        </div>
+      </template>
     </div>
-  </MiuixDialog>
+
+    <template #footer>
+      <Btn v-if="!isNew" variant="danger" @click="emit('delete', app?.name ?? form.name)">
+        移除
+      </Btn>
+      <span class="spacer" />
+      <Btn @click="emit('update:visible', false)">取消</Btn>
+      <Btn variant="primary" :disabled="!canSave" @click="save">保存</Btn>
+    </template>
+  </ModalDialog>
 </template>
 
 <style scoped>
@@ -144,48 +197,24 @@ async function browseImage() {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 4px 2px;
-  min-width: 380px;
 }
 
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.label {
-  font-size: 12px;
-  opacity: 0.7;
-}
-
-.row {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-.grow {
-  flex: 1;
-}
-
-.pick {
+.icon-preview {
+  width: var(--h-control);
+  height: var(--h-control);
   flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-control);
+  border: 1px solid var(--line-strong);
+  background: var(--face-sunken);
+  color: var(--ink-3);
+  overflow: hidden;
 }
 
-.error {
-  font-size: 12px;
-  color: #e24b4a;
-}
-
-.actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 4px;
-}
-
-.spacer {
-  flex: 1;
+.icon-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 </style>

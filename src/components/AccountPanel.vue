@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
-import { MiuixButton, MiuixDialog, MiuixInput, showSnackbar } from 'miuix-vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { IpcError } from '../api/ipc'
 import {
   beginEpicSignIn,
@@ -31,6 +30,12 @@ import {
   type SteamGame,
 } from '../api/account'
 import { isModuleAvailable, MODULE_ACCOUNTS } from '../api/modules'
+import Btn from './ui/Btn.vue'
+import Icon from './ui/Icon.vue'
+import Input from './ui/Input.vue'
+import ModalDialog from './ui/ModalDialog.vue'
+import Switch from './ui/Switch.vue'
+import { notify } from './ui/toast'
 
 const props = defineProps<{ visible: boolean }>()
 const emit = defineEmits<{
@@ -50,7 +55,7 @@ const tab = ref<'signIn' | 'register'>('signIn')
 const eula = ref<EulaInfo | null>(null)
 const eulaVisible = ref(false)
 
-/** 本机 Steam 库里识别到的 Paradox 游戏；多于一款时让用户选 */
+/** 本机 Steam 库里识别到的游戏；多于一款时让用户选 */
 const steamGames = ref<SteamGame[]>([])
 const selectedSteamAppId = ref<number | null>(null)
 
@@ -75,6 +80,11 @@ const PLATFORM_LABELS: Record<AccountPlatform, string> = {
   epic: 'Epic Games',
 }
 
+const PLATFORM_GLYPHS: Record<AccountPlatform, string> = {
+  steam: 'S',
+  epic: 'E',
+}
+
 const signedIn = computed(() => state.value?.signedIn === true)
 
 function statusOf(platform: AccountPlatform): PlatformStatus | undefined {
@@ -84,6 +94,7 @@ function statusOf(platform: AccountPlatform): PlatformStatus | undefined {
 function bindBlocked(platform: AccountPlatform): boolean {
   return statusOf(platform)?.ready !== true
 }
+
 const displayName = computed(
   () =>
     profile.value?.displayName ||
@@ -116,14 +127,28 @@ watch(
   () => props.visible,
   async (visible) => {
     if (visible) {
+      window.addEventListener('keydown', onKeydown)
       await load()
       return
     }
 
+    window.removeEventListener('keydown', onKeydown)
     // 面板关掉时别留着 Epic 的轮询：否则会在后台突然完成一次绑定
     await closeEpicDialog()
   },
 )
+
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+
+function onKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Escape') return
+  if (epicDialogVisible.value || eulaVisible.value) return
+  close()
+}
+
+function close() {
+  emit('update:visible', false)
+}
 
 async function load() {
   loading.value = true
@@ -173,7 +198,7 @@ async function loadAccountData() {
     // 会话失效要从登录态退回表单，其他错误只提示
     if (error instanceof IpcError && error.code === 'ACCOUNT_SESSION_EXPIRED') {
       await dropSession()
-      showSnackbar({ message: '登录已过期，请重新登录' })
+      notify('登录已过期，请重新登录')
       return
     }
     toastError(error)
@@ -197,7 +222,7 @@ async function doSignIn() {
     state.value = result
     emit('changed', result)
     loginForm.password = ''
-    showSnackbar({ message: '已登录' })
+    notify('已登录')
     await loadAccountData()
   } catch (error) {
     toastError(error)
@@ -219,7 +244,7 @@ async function doRegister() {
       loyaltyProgram: false,
       partnerAdvertising: false,
     })
-    showSnackbar({ message: '注册成功，请用该邮箱登录' })
+    notify('注册成功，请用该邮箱登录')
     loginForm.email = registerForm.email.trim()
     registerForm.password = ''
     registerForm.confirm = ''
@@ -237,7 +262,7 @@ async function doSignOut() {
   try {
     await signOut()
     await dropSession()
-    showSnackbar({ message: '已登出' })
+    notify('已登出')
   } catch (error) {
     toastError(error)
   } finally {
@@ -251,7 +276,7 @@ async function doUnbind(platform: AccountPlatform) {
   try {
     await unbindPlatform(platform)
     bindings.value = await getAccountBindings()
-    showSnackbar({ message: `已解绑 ${PLATFORM_LABELS[platform]}` })
+    notify(`已解绑 ${PLATFORM_LABELS[platform]}`)
   } catch (error) {
     toastError(error)
   } finally {
@@ -264,10 +289,7 @@ async function doBind(platform: AccountPlatform) {
   // 这里再挡一次，避免程序化调用绕过界面。
   const status = statusOf(platform)
   if (!status?.ready) {
-    showSnackbar({
-      message: status?.reason ?? `${PLATFORM_LABELS[platform]} 当前不可用`,
-      withDismissAction: true,
-    })
+    notify(status?.reason ?? `${PLATFORM_LABELS[platform]} 当前不可用`, { dismissible: true })
     return
   }
   if (busy.value) return
@@ -284,7 +306,7 @@ async function doBind(platform: AccountPlatform) {
       platform === 'steam' && selectedSteamAppId.value ? { appId: selectedSteamAppId.value } : {}
     await bindPlatform(platform, ticket)
     bindings.value = await getAccountBindings()
-    showSnackbar({ message: `已绑定 ${PLATFORM_LABELS[platform]}` })
+    notify(`已绑定 ${PLATFORM_LABELS[platform]}`)
   } catch (error) {
     toastError(error)
   } finally {
@@ -316,7 +338,7 @@ function startEpicPolling() {
         stopEpicPolling()
         epicDialogVisible.value = false
         bindings.value = await getAccountBindings()
-        showSnackbar({ message: '已绑定 Epic Games' })
+        notify('已绑定 Epic Games')
       } else if (status.state === 'failed') {
         stopEpicPolling()
         epicMessage.value = status.message ?? 'Epic 授权失败'
@@ -351,13 +373,15 @@ async function closeEpicDialog() {
 
 async function toggleNewsletter() {
   if (busy.value) return
+  const next = !newsletter.value
+  // 先切界面再发请求：开关是本地状态，网络失败再退回去
+  newsletter.value = next
   busy.value = true
   try {
-    const next = !newsletter.value
     await setNewsletterStatus(next)
-    newsletter.value = next
-    showSnackbar({ message: next ? '已订阅产品邮件' : '已取消订阅' })
+    notify(next ? '已订阅产品邮件' : '已取消订阅')
   } catch (error) {
+    newsletter.value = !next
     toastError(error)
   } finally {
     busy.value = false
@@ -374,7 +398,7 @@ async function openEula() {
 }
 
 function toastError(error: unknown) {
-  showSnackbar({ message: accountErrorMessage(error), withDismissAction: true, duration: 'long' })
+  notify(accountErrorMessage(error), { dismissible: true })
 }
 
 function accountErrorMessage(error: unknown): string {
@@ -401,13 +425,16 @@ function accountErrorMessage(error: unknown): string {
 </script>
 
 <template>
-  <section v-if="visible" class="panel">
-    <header class="panel-head">
+  <div v-if="visible" class="drawer-scrim" @mousedown="close" />
+  <aside v-if="visible" class="drawer" role="dialog" aria-label="账户">
+    <header class="drawer-head">
       <h2>账户</h2>
-      <button class="icon-btn" title="关闭" @click="emit('update:visible', false)">✕</button>
+      <button type="button" class="icon-btn" aria-label="关闭" @click="close">
+        <Icon name="close" :size="15" />
+      </button>
     </header>
 
-    <div class="panel-body">
+    <div class="drawer-body">
       <p v-if="unavailable" class="notice">
         当前构建未包含账户模块，登录与账户管理不可用。启动器的其他功能不受影响。
       </p>
@@ -417,510 +444,498 @@ function accountErrorMessage(error: unknown): string {
       <!-- 已登录 -->
       <template v-else-if="signedIn">
         <div class="profile">
-          <div class="avatar">{{ avatarLetter }}</div>
+          <span class="avatar-lg">{{ avatarLetter }}</span>
           <div class="profile-text">
-            <strong>{{ displayName }}</strong>
-            <span class="muted">{{ profile?.email || state?.rememberedEmail || '—' }}</span>
-            <span v-if="profile?.userId" class="muted mono">{{ profile.userId }}</span>
+            <span class="profile-name">{{ displayName }}</span>
+            <span class="profile-mail">{{ profile?.email || state?.rememberedEmail || '—' }}</span>
           </div>
         </div>
 
-        <section class="block">
-          <h3>第三方绑定</h3>
-          <ul class="binding-list">
-            <li v-for="item in bindings" :key="item.platform" class="binding">
-              <div class="binding-info">
-                <span class="binding-name">{{ PLATFORM_LABELS[item.platform] }}</span>
-                <span class="muted">
-                  {{ item.linked ? `已绑定 ${item.platformUserId ?? ''}` : '未绑定' }}
-                </span>
-                <span v-if="!item.linked && statusOf(item.platform)?.reason" class="binding-reason">
-                  {{ statusOf(item.platform)?.reason }}
-                </span>
-                <div
-                  v-if="item.platform === 'steam' && !item.linked && steamGames.length > 0"
-                  class="steam-games"
-                >
-                  <span class="muted">使用：</span>
-                  <button
-                    v-for="game in steamGames"
-                    :key="game.appId"
-                    type="button"
-                    class="steam-game"
-                    :class="{ active: selectedSteamAppId === game.appId }"
-                    @click="selectedSteamAppId = game.appId"
-                  >
-                    {{ game.name }}<span class="mono"> {{ game.appId }}</span>
-                  </button>
+        <section>
+          <h3 class="section-label">第三方绑定</h3>
+          <div class="rows">
+            <div v-for="item in bindings" :key="item.platform" class="row-wrap">
+              <div class="row">
+                <span class="brand-glyph">{{ PLATFORM_GLYPHS[item.platform] }}</span>
+                <div class="row-body">
+                  <div class="row-title">{{ PLATFORM_LABELS[item.platform] }}</div>
+                  <div class="row-sub">
+                    {{ item.linked ? `已绑定 ${item.platformUserId ?? ''}` : '未绑定' }}
+                  </div>
+                  <div v-if="!item.linked && statusOf(item.platform)?.reason" class="row-sub warn">
+                    {{ statusOf(item.platform)?.reason }}
+                  </div>
                 </div>
+                <Btn v-if="item.linked" size="sm" :disabled="busy" @click="doUnbind(item.platform)">
+                  解绑
+                </Btn>
+                <Btn
+                  v-else
+                  size="sm"
+                  :disabled="busy || bindBlocked(item.platform)"
+                  :title="statusOf(item.platform)?.reason ?? '使用本机平台会话完成绑定'"
+                  @click="doBind(item.platform)"
+                >
+                  绑定
+                </Btn>
               </div>
-              <MiuixButton v-if="item.linked" :disabled="busy" @click="doUnbind(item.platform)">
-                解绑
-              </MiuixButton>
-              <MiuixButton
-                v-else
-                :disabled="busy || bindBlocked(item.platform)"
-                :title="statusOf(item.platform)?.reason ?? '使用本机平台会话完成绑定'"
-                @click="doBind(item.platform)"
+
+              <div
+                v-if="item.platform === 'steam' && !item.linked && steamGames.length > 0"
+                class="row-extra"
               >
-                绑定
-              </MiuixButton>
-            </li>
-          </ul>
-          <p class="hint">
-            Steam 会用本机 Steam 客户端与已安装游戏的 AppId 取票据；Epic 打开浏览器完成设备码授权后自动绑定。
+                <span class="row-sub">使用：</span>
+                <button
+                  v-for="game in steamGames"
+                  :key="game.appId"
+                  type="button"
+                  class="chip"
+                  :class="{ active: selectedSteamAppId === game.appId }"
+                  @click="selectedSteamAppId = game.appId"
+                >
+                  {{ game.name }}<span class="mono"> {{ game.appId }}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+          <p class="note">
+            Steam 用本机客户端与已安装游戏的 AppId 取票据；Epic 在浏览器完成设备码授权后自动绑定。
           </p>
         </section>
 
-        <section class="block">
-          <h3>邮件订阅</h3>
-          <div class="row">
-            <span class="muted">{{ newsletter ? '已订阅 Paradox 产品邮件' : '未订阅' }}</span>
-            <MiuixButton :disabled="busy" @click="toggleNewsletter">
-              {{ newsletter ? '取消订阅' : '订阅' }}
-            </MiuixButton>
+        <section>
+          <h3 class="section-label">邮件订阅</h3>
+          <div class="rows">
+            <div class="row">
+              <div class="row-body">
+                <div class="row-title">Paradox 产品邮件</div>
+                <div class="row-sub">{{ newsletter ? '已订阅' : '未订阅' }}</div>
+              </div>
+              <Switch
+                :model-value="newsletter"
+                label="订阅产品邮件"
+                :disabled="busy"
+                @update:model-value="toggleNewsletter"
+              />
+            </div>
           </div>
         </section>
 
-        <section class="block">
-          <h3>协议与账户</h3>
-          <div class="row">
-            <MiuixButton @click="openEula">用户协议</MiuixButton>
-            <MiuixButton :disabled="busy" @click="doSignOut">退出登录</MiuixButton>
+        <section>
+          <h3 class="section-label">协议与账户</h3>
+          <div class="rows">
+            <button type="button" class="row row-button" @click="openEula">
+              <span class="brand-glyph"><Icon name="shield" :size="14" /></span>
+              <span class="row-body"><span class="row-title">用户协议</span></span>
+              <Icon name="chevron" :size="13" />
+            </button>
+            <button type="button" class="row row-button" :disabled="busy" @click="doSignOut">
+              <span class="brand-glyph"><Icon name="user" :size="14" /></span>
+              <span class="row-body"><span class="row-title">退出登录</span></span>
+            </button>
           </div>
         </section>
       </template>
 
       <!-- 未登录 -->
       <template v-else>
-        <div class="tabs">
-          <button :class="['tab', { active: tab === 'signIn' }]" @click="tab = 'signIn'">
+        <div class="tabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            class="tab"
+            :class="{ active: tab === 'signIn' }"
+            :aria-selected="tab === 'signIn'"
+            @click="tab = 'signIn'"
+          >
             登录
           </button>
-          <button :class="['tab', { active: tab === 'register' }]" @click="tab = 'register'">
+          <button
+            type="button"
+            role="tab"
+            class="tab"
+            :class="{ active: tab === 'register' }"
+            :aria-selected="tab === 'register'"
+            @click="tab = 'register'"
+          >
             注册
           </button>
         </div>
 
         <form v-if="tab === 'signIn'" class="form" @submit.prevent="doSignIn">
           <div class="field">
-            <span class="label">邮箱</span>
-            <MiuixInput v-model="loginForm.email" placeholder="you@example.com" />
+            <label class="field-label" for="login-email">邮箱</label>
+            <Input
+              id="login-email"
+              v-model="loginForm.email"
+              type="email"
+              placeholder="you@example.com"
+              autocomplete="username"
+            />
           </div>
           <div class="field">
-            <span class="label">密码</span>
-            <MiuixInput
+            <label class="field-label" for="login-password">密码</label>
+            <Input
+              id="login-password"
               v-model="loginForm.password"
               type="password"
               placeholder="Paradox 账户密码"
+              autocomplete="current-password"
             />
           </div>
           <label class="check">
             <input v-model="loginForm.remember" type="checkbox" />
             <span>记住登录状态</span>
           </label>
-          <div class="actions">
-            <MiuixButton
-              type="primary"
-              :disabled="busy || loginForm.email.trim() === '' || loginForm.password === ''"
-              @click="doSignIn"
-            >
-              {{ busy ? '登录中…' : '登录' }}
-            </MiuixButton>
-          </div>
-          <p class="hint">
+          <Btn
+            type="submit"
+            variant="primary"
+            :disabled="busy || loginForm.email.trim() === '' || loginForm.password === ''"
+          >
+            {{ busy ? '登录中…' : '登录' }}
+          </Btn>
+          <p class="note">
             登录后可查看账户资料与绑定状态。不登录也能启动游戏，仅游戏内账号功能不可用。
           </p>
         </form>
 
         <form v-else class="form" @submit.prevent="doRegister">
           <div class="field">
-            <span class="label">邮箱</span>
-            <MiuixInput v-model="registerForm.email" placeholder="you@example.com" />
+            <label class="field-label" for="reg-email">邮箱</label>
+            <Input
+              id="reg-email"
+              v-model="registerForm.email"
+              type="email"
+              placeholder="you@example.com"
+              autocomplete="email"
+            />
           </div>
           <div class="field">
-            <span class="label">密码</span>
-            <MiuixInput v-model="registerForm.password" type="password" placeholder="至少 8 位" />
+            <label class="field-label" for="reg-password">密码</label>
+            <Input
+              id="reg-password"
+              v-model="registerForm.password"
+              type="password"
+              placeholder="至少 8 位"
+              autocomplete="new-password"
+            />
           </div>
           <div class="field">
-            <span class="label">确认密码</span>
-            <MiuixInput v-model="registerForm.confirm" type="password" placeholder="再次输入" />
+            <label class="field-label" for="reg-confirm">确认密码</label>
+            <Input
+              id="reg-confirm"
+              v-model="registerForm.confirm"
+              type="password"
+              placeholder="再次输入"
+              autocomplete="new-password"
+              :invalid="registerError !== ''"
+            />
           </div>
-          <div class="field-row">
+          <div class="field-pair">
             <div class="field">
-              <span class="label">国家/地区</span>
-              <MiuixInput v-model="registerForm.country" placeholder="CN" />
+              <label class="field-label" for="reg-country">国家/地区</label>
+              <Input id="reg-country" v-model="registerForm.country" placeholder="CN" />
             </div>
             <div class="field">
-              <span class="label">出生日期</span>
-              <input v-model="registerForm.dateOfBirth" class="native-input" type="date" />
+              <label class="field-label" for="reg-birth">出生日期</label>
+              <input id="reg-birth" v-model="registerForm.dateOfBirth" class="input" type="date" />
             </div>
           </div>
           <label class="check">
             <input v-model="registerForm.marketing" type="checkbox" />
             <span>接收产品与活动邮件</span>
           </label>
-          <span v-if="registerError" class="error">{{ registerError }}</span>
-          <div class="actions">
-            <MiuixButton type="primary" :disabled="busy || !canRegister" @click="doRegister">
-              {{ busy ? '提交中…' : '创建账户' }}
-            </MiuixButton>
-          </div>
-          <p class="hint">注册后可能需要到 Paradox 官网完成邮箱验证，验证通过即可登录。</p>
+          <span v-if="registerError" class="field-error">{{ registerError }}</span>
+          <Btn type="submit" variant="primary" :disabled="busy || !canRegister">
+            {{ busy ? '提交中…' : '创建账户' }}
+          </Btn>
+          <p class="note">注册后可能需要到 Paradox 官网完成邮箱验证，验证通过即可登录。</p>
         </form>
       </template>
     </div>
 
-    <MiuixDialog
-      :model-value="eulaVisible"
+    <ModalDialog
+      :open="eulaVisible"
       :title="eula?.title || '用户协议'"
-      @update:model-value="eulaVisible = $event"
+      :width="560"
+      @close="eulaVisible = false"
     >
-      <div class="eula">
-        <p v-if="eula?.version" class="muted">版本 {{ eula.version }}</p>
-        <pre v-if="eula?.body" class="eula-body">{{ eula.body }}</pre>
-        <p v-else class="muted">未获取到协议正文。</p>
-      </div>
-    </MiuixDialog>
+      <p v-if="eula?.version" class="note">版本 {{ eula.version }}</p>
+      <pre v-if="eula?.body" class="eula-body">{{ eula.body }}</pre>
+      <p v-else class="note">未获取到协议正文。</p>
+    </ModalDialog>
 
-    <MiuixDialog
-      :model-value="epicDialogVisible"
-      title="绑定 Epic Games"
-      @update:model-value="!$event && closeEpicDialog()"
-    >
-      <div class="epic-auth">
-        <p class="muted">在浏览器中打开下面的页面，输入短码并登录 Epic 账号。完成后会自动绑定。</p>
-        <p class="epic-code mono">{{ epicCode?.userCode }}</p>
-        <p class="epic-uri mono">{{ epicCode?.verificationUriComplete }}</p>
-        <p v-if="epicMessage" class="binding-reason">{{ epicMessage }}</p>
-        <p v-else class="muted">等待授权中…（{{ epicCode?.expiresIn ?? 0 }} 秒内有效）</p>
-        <div class="row">
-          <MiuixButton @click="openEpicVerificationPage">重新打开页面</MiuixButton>
-          <MiuixButton @click="closeEpicDialog">取消</MiuixButton>
-        </div>
-      </div>
-    </MiuixDialog>
-  </section>
+    <ModalDialog :open="epicDialogVisible" title="绑定 Epic Games" @close="closeEpicDialog">
+      <p class="note">在浏览器中打开下面的页面，输入短码并登录 Epic 账号。完成后会自动绑定。</p>
+      <p class="epic-code mono">{{ epicCode?.userCode }}</p>
+      <p class="epic-uri mono">{{ epicCode?.verificationUriComplete }}</p>
+      <p v-if="epicMessage" class="field-error">{{ epicMessage }}</p>
+      <p v-else class="note">等待授权中…（{{ epicCode?.expiresIn ?? 0 }} 秒内有效）</p>
+      <template #footer>
+        <Btn @click="openEpicVerificationPage">重新打开页面</Btn>
+        <span class="spacer" />
+        <Btn @click="closeEpicDialog">取消</Btn>
+      </template>
+    </ModalDialog>
+  </aside>
 </template>
 
 <style scoped>
-.panel {
-  position: fixed;
-  inset: 40px 0 0;
-  z-index: 20;
-  display: flex;
-  flex-direction: column;
-  background: #12141a;
-}
-
-.panel-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 28px;
-  border-bottom: 1px solid #2b2f3a;
-}
-
-.panel-head h2 {
-  font-size: 16px;
-  font-weight: 500;
-}
-
-.icon-btn {
-  width: 30px;
-  height: 30px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: #a8b0bd;
-  cursor: pointer;
-  font-size: 13px;
-}
-
-.icon-btn:hover {
-  background: #262b36;
-  color: #e6e8ee;
-}
-
-.panel-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  width: 100%;
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 20px 28px 32px;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
+/* 抽屉只覆盖内容区，标题栏、图标栏、状态栏保持可见 */
+.drawer-scrim {
+  position: absolute;
+  inset: var(--h-titlebar) 0 var(--h-statusbar) 0;
+  z-index: 15;
 }
 
 .notice {
   padding: 14px 16px;
-  border: 1px solid #2b2f3a;
-  border-radius: 10px;
-  background: #171a21;
-  font-size: 13px;
-  line-height: 1.6;
-  color: #c7ccd6;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--face-sunken);
+  font-size: var(--fs-sm);
+  line-height: 1.7;
+  color: var(--ink-2);
 }
 
 .profile {
   display: flex;
-  gap: 14px;
   align-items: center;
-  padding: 16px;
-  border: 1px solid #2b2f3a;
-  border-radius: 12px;
-  background: #171a21;
+  gap: var(--sp-3);
 }
 
-.avatar {
-  width: 46px;
-  height: 46px;
+.avatar-lg {
+  width: 40px;
+  height: 40px;
   flex: none;
   border-radius: 50%;
-  background: #2a3040;
-  color: #cfd6e4;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 18px;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
   font-weight: 600;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 .profile-text {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.profile-text strong {
-  font-size: 15px;
-  font-weight: 500;
-}
-
-.muted {
-  font-size: 12px;
-  color: #8b93a1;
-  overflow-wrap: anywhere;
-}
-
-.mono {
-  font-family: Consolas, 'Cascadia Mono', monospace;
-}
-
-.block {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.block h3 {
-  font-size: 13px;
-  font-weight: 500;
-  color: #b6bdc9;
-}
-
-.binding-list {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.binding {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 14px;
-  border: 1px solid #2b2f3a;
-  border-radius: 10px;
-  background: #171a21;
-}
-
-.binding-info {
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
 }
 
-.binding-name {
-  font-size: 13px;
+.profile-name {
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.binding-reason {
-  font-size: 12px;
-  color: #d8a657;
-  line-height: 1.4;
+.profile-mail {
+  font-size: var(--fs-meta);
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+
+/* 成组的行：一个外框，内部用分隔线，读起来像系统设置而不是零散卡片 */
+.rows {
+  border-radius: var(--r-control);
+  border: 1px solid var(--line);
+  background: var(--face-sunken);
+  overflow: hidden;
+}
+
+.row-wrap + .row-wrap,
+.rows > * + * {
+  border-top: 1px solid var(--line);
 }
 
 .row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 12px;
+  width: 100%;
+  text-align: left;
+}
+
+.row-button {
+  transition: background var(--dur-fast) var(--ease);
+}
+
+.row-button:hover {
+  background: var(--face-hover);
+}
+
+.row-button[disabled] {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.row-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.row-title {
+  font-size: var(--fs-body);
+}
+
+.row-sub {
+  font-size: var(--fs-meta);
+  color: var(--ink-3);
+  margin-top: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-sub.warn {
+  color: color-mix(in srgb, var(--accent) 85%, var(--ink));
+  white-space: normal;
+}
+
+.brand-glyph {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--face);
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.row-extra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px 10px 48px;
+}
+
+.chip {
+  padding: 3px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-size: var(--fs-meta);
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    background var(--dur-fast) var(--ease);
+}
+
+.chip:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.chip.active {
+  border-color: color-mix(in srgb, var(--accent) 65%, transparent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.note {
+  font-size: var(--fs-meta);
+  line-height: 1.7;
+  color: var(--ink-3);
+  margin-top: var(--sp-2);
 }
 
 .tabs {
   display: flex;
-  gap: 6px;
-  padding: 4px;
-  border-radius: 10px;
-  background: #171a21;
-  border: 1px solid #2b2f3a;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-control);
+  border: 1px solid var(--line);
+  background: var(--face-sunken);
   width: fit-content;
 }
 
 .tab {
-  padding: 7px 18px;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: #a8b0bd;
-  font-size: 13px;
-  cursor: pointer;
+  padding: 6px 18px;
+  border-radius: 6px;
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+  transition:
+    background var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.tab:hover {
+  color: var(--ink);
 }
 
 .tab.active {
-  background: #2a3040;
-  color: #e6e8ee;
+  background: var(--face-active);
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .form {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  max-width: 460px;
 }
 
-.field {
+/* 表单主按钮不要拉满整行：桌面端按钮宽度跟随文案 */
+.form > .btn {
+  align-self: flex-start;
+  min-width: 104px;
+}
+
+.field-pair {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
+  gap: var(--sp-3);
 }
 
-.field-row {
-  display: flex;
-  gap: 12px;
-}
-
-.field-row .field {
+.field-pair .field {
   flex: 1;
-}
-
-.label {
-  font-size: 12px;
-  color: #8b93a1;
-}
-
-.native-input {
-  height: 36px;
-  padding: 0 10px;
-  border-radius: 8px;
-  border: 1px solid #3a4050;
-  background: #1b1f28;
-  color: #e6e8ee;
-  font-size: 13px;
-  color-scheme: dark;
 }
 
 .check {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: #b6bdc9;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
   cursor: pointer;
 }
 
-.actions {
-  display: flex;
-  gap: 8px;
-}
-
-.hint {
-  font-size: 12px;
-  line-height: 1.6;
-  color: #6f7684;
-}
-
-.error {
-  font-size: 12px;
-  color: #e24b4a;
-}
-
-.eula {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-width: 560px;
+.check input {
+  accent-color: var(--accent);
 }
 
 .eula-body {
   max-height: 50vh;
   overflow-y: auto;
   white-space: pre-wrap;
-  font-size: 12px;
-  line-height: 1.7;
-  color: #c7ccd6;
   font-family: inherit;
-}
-
-/* Steam 库里有多个 Paradox 游戏时的选择器 */
-.steam-games {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-top: 4px;
-}
-
-.steam-game {
-  padding: 3px 9px;
-  border: 1px solid #2a3040;
-  border-radius: 999px;
-  background: transparent;
-  color: #c7ccd6;
-  font-size: 12px;
-  cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease;
-}
-
-.steam-game:hover {
-  border-color: #4a5568;
-}
-
-.steam-game.active {
-  border-color: #4c8dff;
-  color: #e8eefc;
-}
-
-/* Epic 设备码授权弹窗 */
-.epic-auth {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  max-width: 460px;
+  font-size: var(--fs-sm);
+  line-height: 1.7;
+  color: var(--ink-2);
 }
 
 .epic-code {
   font-size: 26px;
   letter-spacing: 5px;
   font-weight: 600;
-  color: #e8eefc;
+  color: var(--ink);
   text-align: center;
-  padding: 8px 0;
+  padding: 6px 0;
 }
 
 .epic-uri {
-  font-size: 12px;
-  color: #8fb4ff;
+  font-size: var(--fs-sm);
+  color: var(--accent);
   overflow-wrap: anywhere;
   text-align: center;
 }

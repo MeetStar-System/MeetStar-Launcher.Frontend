@@ -1,0 +1,135 @@
+/* ─────────────────────────────────────────────────────────────
+   设计令牌：全项目唯一的色值/尺寸来源。
+   组件与页面只允许消费这里的变量，业务文件出现字面色值即为错误。
+   亮色是默认形态（:root），深色通过 html[data-theme="dark"] 覆盖。
+   ───────────────────────────────────────────────────────────── */
+
+:root {
+  color-scheme: light;
+
+  /* 字体：Windows 11 有 Segoe UI Variable 就用，退化到 Segoe UI */
+  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', system-ui, sans-serif;
+  --font-display:
+    'Segoe UI Variable Display', 'Segoe UI', 'Microsoft YaHei UI', system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', Consolas, 'Courier New', monospace;
+
+  /* 尺寸：窗口骨架 */
+  --h-titlebar: 36px;
+  --h-rail: 64px;
+  --h-statusbar: 30px;
+  --h-control: 32px;
+  --h-control-lg: 36px;
+  --h-card: 82px;
+  --h-field: 48px;
+
+  /* 圆角三档 */
+  --r-control: 8px;
+  --r-card: 10px;
+  --r-panel: 14px;
+
+  /* 间距六档 */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+
+  /* 字号四级（外加页面标题一档） */
+  --fs-meta: 11px;
+  --fs-sm: 12px;
+  --fs-body: 13.5px;
+  --fs-title: 15px;
+  --fs-page: 20px;
+
+  /* 动效两档：状态反馈用 fast，层级切换用 base */
+  --dur-fast: 110ms;
+  --dur-base: 170ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.3, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* 亮色（默认） */
+  --canvas: #e9edf3;
+  --canvas-2: #f4f6fa;
+  --face: rgba(255, 255, 255, 0.66);
+  --face-hover: rgba(255, 255, 255, 0.86);
+  --face-active: rgba(255, 255, 255, 1);
+  --face-sunken: rgba(16, 22, 32, 0.04);
+  --line: rgba(16, 22, 32, 0.1);
+  --line-strong: rgba(16, 22, 32, 0.2);
+  --line-top: rgba(255, 255, 255, 0.9);
+  --ink: #141a24;
+  --ink-2: #55606f;
+  --ink-3: #7d8797;
+  --accent: #bb8626;
+  --accent-soft: rgba(187, 134, 38, 0.14);
+  --accent-ink: #fffdf7;
+  --success: #1f8f55;
+  --danger: #c33a2c;
+  --shadow-card: 0 10px 26px -20px rgba(16, 22, 32, 0.5);
+  --shadow-pop: 0 28px 60px -24px rgba(16, 22, 32, 0.4);
+  --scrim: rgba(20, 26, 36, 0.36);
+  --shadow-edge: -28px 0 64px -34px rgba(16, 22, 32, 0.34);
+  --raised: #ffffff;
+  --noise-opacity: 0.05;
+}
+
+html[data-theme='dark'] {
+  color-scheme: dark;
+
+  --canvas: #080a0e;
+  --canvas-2: #0c0f15;
+  --face: rgba(255, 255, 255, 0.045);
+  --face-hover: rgba(255, 255, 255, 0.075);
+  --face-active: rgba(255, 255, 255, 0.11);
+  --face-sunken: rgba(0, 0, 0, 0.22);
+  --line: rgba(255, 255, 255, 0.075);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --line-top: rgba(255, 255, 255, 0.09);
+  --ink: #e9edf4;
+  --ink-2: #98a3b4;
+  --ink-3: #66707f;
+  --accent: #e3b25e;
+  --accent-soft: rgba(227, 178, 94, 0.14);
+  --accent-ink: #171004;
+  --success: #4ec98a;
+  --danger: #e0574a;
+  --shadow-card: 0 12px 32px -18px rgba(0, 0, 0, 0.9);
+  --shadow-pop: 0 24px 64px -20px rgba(0, 0, 0, 0.85);
+  --scrim: rgba(6, 8, 12, 0.5);
+  --shadow-edge: -28px 0 64px -30px rgba(0, 0, 0, 0.8);
+  --raised: #12161f;
+  --noise-opacity: 0.032;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   材质：只改表面处理，不改布局、不改文字色。
+   切换方式与 Qomicex 的 data-material 一致，组件不需要知道档位。
+   ───────────────────────────────────────────────────────────── */
+html[data-material='acrylic'] .glass {
+  background-color: color-mix(in srgb, var(--raised) 64%, transparent);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid var(--line);
+  box-shadow:
+    inset 0 1px 0 var(--line-top),
+    var(--shadow-card);
+}
+
+html[data-material='frosted'] .glass {
+  background-color: color-mix(in srgb, var(--raised) 80%, transparent);
+  backdrop-filter: blur(30px) saturate(180%);
+  -webkit-backdrop-filter: blur(30px) saturate(180%);
+  border: 1px solid var(--line);
+  box-shadow:
+    inset 0 1px 0 var(--line-top),
+    var(--shadow-card);
+}
+
+html[data-material='solid'] .glass {
+  background-color: var(--canvas-2);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-card);
+}
