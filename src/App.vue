@@ -1,35 +1,117 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { MiuixButton, MiuixSwitch } from 'miuix-vue'
+import { computed, onMounted, ref } from 'vue'
+import { MiuixButton, MiuixSnackbarHost, showSnackbar } from 'miuix-vue'
 import TitleBar from './components/TitleBar.vue'
-import { loadApps, isDesktop, launchApp } from './api/bridge'
+import AppCard from './components/AppCard.vue'
+import AppEditDialog from './components/AppEditDialog.vue'
+import { loadApps, saveApps, launchApp, openConfigFolder, isDesktop, IpcError } from './api/bridge'
 import type { LauncherApp } from './types'
 
 const apps = ref<LauncherApp[]>([])
 const desktop = isDesktop()
-const darkMode = ref(true)
+const dialogVisible = ref(false)
+const editing = ref<LauncherApp | null>(null)
+
+const takenNames = computed(() => apps.value.map((a) => a.name))
 
 onMounted(async () => {
-  apps.value = await loadApps()
+  try {
+    apps.value = await loadApps()
+  } catch (error) {
+    // 宿主不可用或配置损坏时保持空列表，错误经 snackbar 提示
+    showSnackbar({ message: errorMessage(error), withDismissAction: true, duration: 'long' })
+  }
 })
+
+function openAdd() {
+  editing.value = null
+  dialogVisible.value = true
+}
+
+function openEdit(app: LauncherApp) {
+  editing.value = app
+  dialogVisible.value = true
+}
+
+async function onSave(app: LauncherApp) {
+  const editTarget = editing.value
+  const index = editTarget ? apps.value.findIndex((a) => a.name === editTarget.name) : -1
+  if (index >= 0) {
+    apps.value[index] = app
+  } else {
+    apps.value.push(app)
+  }
+
+  try {
+    await saveApps(apps.value)
+    dialogVisible.value = false
+    showSnackbar({ message: '已保存' })
+  } catch (error) {
+    showSnackbar({ message: errorMessage(error), withDismissAction: true, duration: 'long' })
+  }
+}
+
+async function onDelete(name: string) {
+  apps.value = apps.value.filter((a) => a.name !== name)
+  try {
+    await saveApps(apps.value)
+    dialogVisible.value = false
+    showSnackbar({ message: '已删除' })
+  } catch (error) {
+    showSnackbar({ message: errorMessage(error), withDismissAction: true, duration: 'long' })
+  }
+}
+
+async function onLaunch(app: LauncherApp) {
+  try {
+    await launchApp(app.name)
+  } catch (error) {
+    showSnackbar({ message: errorMessage(error), withDismissAction: true, duration: 'long' })
+  }
+}
+
+function errorMessage(error: unknown): string {
+  if (error instanceof IpcError) {
+    return error.code === 'EXECUTABLE_NOT_FOUND'
+      ? '可执行文件不存在，请检查应用配置'
+      : error.message
+  }
+  return '操作失败'
+}
 </script>
 
 <template>
   <TitleBar />
   <main class="launcher">
-    <div class="toolbar">
-      <p v-if="!desktop" class="hint">浏览器预览模式：宿主功能不可用</p>
-      <MiuixSwitch v-model="darkMode" />
-    </div>
-    <ul class="app-grid">
+    <header class="toolbar">
+      <h1>我的应用</h1>
+      <div class="actions">
+        <MiuixButton :disabled="!desktop" @click="openConfigFolder">配置目录</MiuixButton>
+        <MiuixButton type="primary" @click="openAdd">添加应用</MiuixButton>
+      </div>
+    </header>
+
+    <ul v-if="apps.length > 0" class="app-grid">
       <li v-for="app in apps" :key="app.name">
-        <MiuixButton type="primary" @click="launchApp(app.name)">
-          {{ app.name }}
-        </MiuixButton>
+        <AppCard :app="app" @launch="onLaunch(app)" @edit="openEdit(app)" />
       </li>
     </ul>
-    <p v-if="apps.length === 0" class="empty">暂无应用，请在宿主配置中添加</p>
+
+    <div v-else class="empty">
+      <p>暂无应用</p>
+      <p class="empty-hint">点击「添加应用」，选择一个 exe 即可加入启动器</p>
+      <MiuixButton type="primary" @click="openAdd">添加应用</MiuixButton>
+    </div>
   </main>
+
+  <AppEditDialog
+    v-model:visible="dialogVisible"
+    :app="editing"
+    :taken-names="takenNames"
+    @save="onSave"
+    @delete="onDelete"
+  />
+  <MiuixSnackbarHost />
 </template>
 
 <style scoped>
@@ -50,20 +132,35 @@ onMounted(async () => {
   margin-bottom: 16px;
 }
 
-.hint {
-  font-size: 13px;
-  opacity: 0.7;
+.toolbar h1 {
+  font-size: 18px;
+  font-weight: 500;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
 }
 
 .app-grid {
   list-style: none;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 12px;
 }
 
 .empty {
-  margin-top: 24px;
+  margin-top: 15vh;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+}
+
+.empty-hint {
+  font-size: 13px;
   opacity: 0.5;
+  margin-bottom: 12px;
 }
 </style>

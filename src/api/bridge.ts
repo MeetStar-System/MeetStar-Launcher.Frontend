@@ -46,4 +46,25 @@ export async function closeWindow(): Promise<void> {
   await invoke('window.close')
 }
 
+/** 弹出文件选择框（宿主原生对话框）；取消时返回 null */
+export async function pickExecutable(): Promise<string | null> {
+  if (!hasHost()) return null
+  return invoke<string | null>('dialog.pickExecutable')
+}
+
+export async function pickFolder(): Promise<string | null> {
+  if (!hasHost()) return null
+  return invoke<string | null>('dialog.pickFolder')
+}
+
+export async function pickImage(): Promise<string | null> {
+  if (!hasHost()) return null
+  return invoke<string | null>('dialog.pickImage')
+}
+
+/** 配置文件完整路径 */
+export async function getConfigPath(): Promise<string> {
+  return invoke<string>('config.getPath')
+}
+
 export { IpcError, IpcErrorCode }
