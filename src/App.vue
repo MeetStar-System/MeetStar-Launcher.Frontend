@@ -4,13 +4,25 @@ import { MiuixButton, MiuixSnackbarHost, showSnackbar } from 'miuix-vue'
 import TitleBar from './components/TitleBar.vue'
 import AppCard from './components/AppCard.vue'
 import AppEditDialog from './components/AppEditDialog.vue'
+import AccountPanel from './components/AccountPanel.vue'
 import { loadApps, saveApps, launchApp, openConfigFolder, isDesktop, IpcError } from './api/bridge'
+import {
+  getAccountProfile,
+  getAccountState,
+  isAccountUnavailable,
+  restoreAccount,
+  type AccountState,
+} from './api/account'
 import type { LauncherApp } from './types'
 
 const apps = ref<LauncherApp[]>([])
 const desktop = isDesktop()
 const dialogVisible = ref(false)
 const editing = ref<LauncherApp | null>(null)
+
+const accountOpen = ref(false)
+const account = ref<AccountState | null>(null)
+const accountLabel = ref('登录账户')
 
 const takenNames = computed(() => apps.value.map((a) => a.name))
 
@@ -21,7 +33,45 @@ onMounted(async () => {
     // 宿主不可用或配置损坏时保持空列表，错误经 snackbar 提示
     showSnackbar({ message: errorMessage(error), withDismissAction: true, duration: 'long' })
   }
+
+  await initializeAccount()
 })
+
+/**
+ * 启动时先尝试静默续期（记住登录），失败再退回当前状态。
+ * 账户模块缺席或网络失败都不应影响主界面加载。
+ */
+async function initializeAccount() {
+  try {
+    account.value = (await restoreAccount()) ?? (await getAccountState())
+  } catch (error) {
+    if (isAccountUnavailable(error)) {
+      accountLabel.value = '账户不可用'
+      return
+    }
+    console.warn('恢复登录状态失败', error)
+  }
+  await refreshAccountLabel()
+}
+
+async function refreshAccountLabel() {
+  if (!account.value?.signedIn) {
+    accountLabel.value = '登录账户'
+    return
+  }
+
+  try {
+    const profile = await getAccountProfile()
+    accountLabel.value = profile.displayName || profile.email || '已登录'
+  } catch {
+    accountLabel.value = '已登录'
+  }
+}
+
+function onAccountChanged(state: AccountState | null) {
+  account.value = state
+  void refreshAccountLabel()
+}
 
 function openAdd() {
   editing.value = null
@@ -86,6 +136,7 @@ function errorMessage(error: unknown): string {
     <header class="toolbar">
       <h1>我的应用</h1>
       <div class="actions">
+        <MiuixButton @click="accountOpen = true">{{ accountLabel }}</MiuixButton>
         <MiuixButton :disabled="!desktop" @click="openConfigFolder">配置目录</MiuixButton>
         <MiuixButton type="primary" @click="openAdd">添加应用</MiuixButton>
       </div>
@@ -111,6 +162,7 @@ function errorMessage(error: unknown): string {
     @save="onSave"
     @delete="onDelete"
   />
+  <AccountPanel v-model:visible="accountOpen" @changed="onAccountChanged" />
   <MiuixSnackbarHost />
 </template>
 

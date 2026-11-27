@@ -1,0 +1,141 @@
+import { invoke, hasHost, IpcError } from './ipc'
+
+/**
+ * 账户 IPC 封装（account.*）。契约见主仓 contracts/README.md。
+ * 浏览器预览下（无宿主）返回未登录状态，界面可正常渲染。
+ */
+
+export type AccountPlatform = 'steam' | 'epic' | 'xbox'
+
+export interface AccountState {
+  signedIn: boolean
+  userId: string | null
+  trustLevel: string | null
+  expiresAt: string | null
+  provider: string | null
+  remembered: boolean
+  rememberedEmail: string | null
+}
+
+export interface AccountProfile {
+  userId: string | null
+  email: string | null
+  displayName: string | null
+  country: string | null
+  language: string | null
+  createdAt: string | null
+}
+
+export interface PlatformBinding {
+  platform: AccountPlatform
+  platformUserId: string | null
+  linked: boolean
+}
+
+export interface EulaInfo {
+  title: string | null
+  version: string | null
+  body: string | null
+  url: string | null
+}
+
+export interface RegistrationInput {
+  email: string
+  password: string
+  country: string
+  dateOfBirth: string
+  marketingPermission: boolean
+  loyaltyProgram: boolean
+  partnerAdvertising: boolean
+}
+
+export interface PlatformTicket {
+  appId?: number
+  ticket?: string
+  idToken?: string
+  xstsToken?: string
+  xstsSignature?: string
+}
+
+const SIGNED_OUT: AccountState = {
+  signedIn: false,
+  userId: null,
+  trustLevel: null,
+  expiresAt: null,
+  provider: null,
+  remembered: false,
+  rememberedEmail: null,
+}
+
+/** 账户模块未编译进当前构建（未注入私有工程） */
+export function isAccountUnavailable(error: unknown): boolean {
+  return error instanceof IpcError && error.code === 'ACCOUNT_UNAVAILABLE'
+}
+
+export async function getAccountState(): Promise<AccountState> {
+  if (!hasHost()) return { ...SIGNED_OUT }
+  return invoke<AccountState>('account.state')
+}
+
+/** 用本地记住的凭据静默续期；无存档/已失效时返回 null */
+export async function restoreAccount(): Promise<AccountState | null> {
+  if (!hasHost()) return null
+  return invoke<AccountState | null>('account.restore')
+}
+
+export async function signIn(
+  email: string,
+  password: string,
+  remember: boolean,
+): Promise<AccountState> {
+  if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 WebView2 宿主中运行')
+  return invoke<AccountState>('account.signIn', { email, password, remember })
+}
+
+export async function signOut(): Promise<void> {
+  if (!hasHost()) return
+  await invoke('account.signOut')
+}
+
+export async function getAccountProfile(): Promise<AccountProfile> {
+  if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 WebView2 宿主中运行')
+  return invoke<AccountProfile>('account.profile')
+}
+
+export async function getAccountBindings(): Promise<PlatformBinding[]> {
+  if (!hasHost()) return []
+  return invoke<PlatformBinding[]>('account.bindings')
+}
+
+export async function bindPlatform(
+  platform: AccountPlatform,
+  ticket: PlatformTicket = {},
+): Promise<void> {
+  if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 WebView2 宿主中运行')
+  await invoke('account.bind', { platform, ...ticket })
+}
+
+export async function unbindPlatform(platform: AccountPlatform): Promise<void> {
+  if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 WebView2 宿主中运行')
+  await invoke('account.unbind', { platform })
+}
+
+export async function registerAccount(input: RegistrationInput): Promise<void> {
+  if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 WebView2 宿主中运行')
+  await invoke('account.register', { ...input })
+}
+
+export async function getNewsletterStatus(): Promise<boolean> {
+  if (!hasHost()) return false
+  return invoke<boolean>('account.newsletter.get')
+}
+
+export async function setNewsletterStatus(subscribed: boolean): Promise<void> {
+  if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 WebView2 宿主中运行')
+  await invoke('account.newsletter.set', { subscribed })
+}
+
+export async function getEula(): Promise<EulaInfo> {
+  if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 WebView2 宿主中运行')
+  return invoke<EulaInfo>('account.eula')
+}
