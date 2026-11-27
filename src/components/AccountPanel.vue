@@ -3,14 +3,19 @@ import { computed, reactive, ref, watch } from 'vue'
 import { MiuixButton, MiuixDialog, MiuixInput, showSnackbar } from 'miuix-vue'
 import { IpcError } from '../api/ipc'
 import {
+  beginEpicSignIn,
   bindPlatform,
+  cancelEpicSignIn,
   getAccountBindings,
   getAccountProfile,
   getAccountState,
+  getEpicAuthStatus,
   getEula,
   getNewsletterStatus,
   getPlatformStatuses,
+  getSteamGames,
   isAccountUnavailable,
+  openEpicVerificationPage,
   registerAccount,
   setNewsletterStatus,
   signIn,
@@ -19,9 +24,11 @@ import {
   type AccountPlatform,
   type AccountProfile,
   type AccountState,
+  type EpicDeviceCode,
   type EulaInfo,
   type PlatformBinding,
   type PlatformStatus,
+  type SteamGame,
 } from '../api/account'
 import { isModuleAvailable, MODULE_ACCOUNTS } from '../api/modules'
 
@@ -42,6 +49,16 @@ const newsletter = ref(false)
 const tab = ref<'signIn' | 'register'>('signIn')
 const eula = ref<EulaInfo | null>(null)
 const eulaVisible = ref(false)
+
+/** 本机 Steam 库里识别到的 Paradox 游戏；多于一款时让用户选 */
+const steamGames = ref<SteamGame[]>([])
+const selectedSteamAppId = ref<number | null>(null)
+
+/** Epic 设备码授权弹窗 */
+const epicCode = ref<EpicDeviceCode | null>(null)
+const epicDialogVisible = ref(false)
+const epicMessage = ref<string | null>(null)
+let epicTimer: ReturnType<typeof setInterval> | null = null
 
 const loginForm = reactive({ email: '', password: '', remember: true })
 const registerForm = reactive({
@@ -101,7 +118,11 @@ watch(
   async (visible) => {
     if (visible) {
       await load()
+      return
     }
+
+    // 面板关掉时别留着 Epic 的轮询：否则会在后台突然完成一次绑定
+    await closeEpicDialog()
   },
 )
 
@@ -134,16 +155,21 @@ async function load() {
 
 async function loadAccountData() {
   try {
-    const [accountProfile, accountBindings, subscribed, statuses] = await Promise.all([
+    const [accountProfile, accountBindings, subscribed, statuses, games] = await Promise.all([
       getAccountProfile(),
       getAccountBindings(),
       getNewsletterStatus(),
       getPlatformStatuses(),
+      getSteamGames(),
     ])
     profile.value = accountProfile
     bindings.value = accountBindings
     newsletter.value = subscribed
     platformStatuses.value = Object.fromEntries(statuses.map((item) => [item.platform, item]))
+    steamGames.value = games
+    if (selectedSteamAppId.value === null && games.length > 0) {
+      selectedSteamAppId.value = games[0].appId
+    }
   } catch (error) {
     // 会话失效要从登录态退回表单，其他错误只提示
     if (error instanceof IpcError && error.code === 'ACCOUNT_SESSION_EXPIRED') {
@@ -235,7 +261,7 @@ async function doUnbind(platform: AccountPlatform) {
 }
 
 async function doBind(platform: AccountPlatform) {
-  // 票据尽量由模块在本机平台上下文取（Steam 已接入）；不可用时按钮本就禁用，
+  // 票据尽量由模块在本机平台上下文取（Steam / Epic 已接入）；不可用时按钮本就禁用，
   // 这里再挡一次，避免程序化调用绕过界面。
   const status = statusOf(platform)
   if (!status?.ready) {
@@ -246,15 +272,81 @@ async function doBind(platform: AccountPlatform) {
     return
   }
   if (busy.value) return
+
+  // Epic 走设备码授权：先拿短码弹窗，用户完成授权后由后台自动绑定
+  if (platform === 'epic') {
+    await beginEpic()
+    return
+  }
+
   busy.value = true
   try {
-    await bindPlatform(platform)
+    const ticket =
+      platform === 'steam' && selectedSteamAppId.value ? { appId: selectedSteamAppId.value } : {}
+    await bindPlatform(platform, ticket)
     bindings.value = await getAccountBindings()
     showSnackbar({ message: `已绑定 ${PLATFORM_LABELS[platform]}` })
   } catch (error) {
     toastError(error)
   } finally {
     busy.value = false
+  }
+}
+
+async function beginEpic() {
+  busy.value = true
+  try {
+    const code = await beginEpicSignIn()
+    epicCode.value = code
+    epicMessage.value = null
+    epicDialogVisible.value = true
+    startEpicPolling()
+  } catch (error) {
+    toastError(error)
+  } finally {
+    busy.value = false
+  }
+}
+
+function startEpicPolling() {
+  stopEpicPolling()
+  epicTimer = setInterval(async () => {
+    try {
+      const status = await getEpicAuthStatus()
+      if (status.state === 'succeeded') {
+        stopEpicPolling()
+        epicDialogVisible.value = false
+        bindings.value = await getAccountBindings()
+        showSnackbar({ message: '已绑定 Epic Games' })
+      } else if (status.state === 'failed') {
+        stopEpicPolling()
+        epicMessage.value = status.message ?? 'Epic 授权失败'
+      }
+    } catch {
+      // 轮询偶发失败不打断：下一拍再试
+    }
+  }, 2500)
+}
+
+function stopEpicPolling() {
+  if (epicTimer !== null) {
+    clearInterval(epicTimer)
+    epicTimer = null
+  }
+}
+
+async function closeEpicDialog() {
+  if (!epicDialogVisible.value) {
+    stopEpicPolling()
+    return
+  }
+
+  const stillPending = epicMessage.value === null
+  stopEpicPolling()
+  epicDialogVisible.value = false
+  if (stillPending) {
+    // 用户主动关窗：撤销后台轮询，避免留下一个还会突然绑定成功的任务
+    await cancelEpicSignIn().catch(() => undefined)
   }
 }
 
@@ -346,6 +438,22 @@ function accountErrorMessage(error: unknown): string {
                 <span v-if="!item.linked && statusOf(item.platform)?.reason" class="binding-reason">
                   {{ statusOf(item.platform)?.reason }}
                 </span>
+                <div
+                  v-if="item.platform === 'steam' && !item.linked && steamGames.length > 0"
+                  class="steam-games"
+                >
+                  <span class="muted">使用：</span>
+                  <button
+                    v-for="game in steamGames"
+                    :key="game.appId"
+                    type="button"
+                    class="steam-game"
+                    :class="{ active: selectedSteamAppId === game.appId }"
+                    @click="selectedSteamAppId = game.appId"
+                  >
+                    {{ game.name }}<span class="mono"> {{ game.appId }}</span>
+                  </button>
+                </div>
               </div>
               <MiuixButton v-if="item.linked" :disabled="busy" @click="doUnbind(item.platform)">
                 解绑
@@ -361,8 +469,8 @@ function accountErrorMessage(error: unknown): string {
             </li>
           </ul>
           <p class="hint">
-            绑定使用本机平台会话：Steam 需要 Steam 客户端运行且能解析出可用的 AppId；
-            其余平台的授权流程尚未接入时会直接标明原因。
+            Steam 会用本机 Steam 客户端与已安装游戏的 AppId 取票据；Epic 打开浏览器完成设备码授权后自动绑定；
+            Xbox 需要 Microsoft Store 渠道的游戏身份，普通桌面进程取不到令牌。
           </p>
         </section>
 
@@ -474,6 +582,24 @@ function accountErrorMessage(error: unknown): string {
         <p v-if="eula?.version" class="muted">版本 {{ eula.version }}</p>
         <pre v-if="eula?.body" class="eula-body">{{ eula.body }}</pre>
         <p v-else class="muted">未获取到协议正文。</p>
+      </div>
+    </MiuixDialog>
+
+    <MiuixDialog
+      :model-value="epicDialogVisible"
+      title="绑定 Epic Games"
+      @update:model-value="!$event && closeEpicDialog()"
+    >
+      <div class="epic-auth">
+        <p class="muted">在浏览器中打开下面的页面，输入短码并登录 Epic 账号。完成后会自动绑定。</p>
+        <p class="epic-code mono">{{ epicCode?.userCode }}</p>
+        <p class="epic-uri mono">{{ epicCode?.verificationUriComplete }}</p>
+        <p v-if="epicMessage" class="binding-reason">{{ epicMessage }}</p>
+        <p v-else class="muted">等待授权中…（{{ epicCode?.expiresIn ?? 0 }} 秒内有效）</p>
+        <div class="row">
+          <MiuixButton @click="openEpicVerificationPage">重新打开页面</MiuixButton>
+          <MiuixButton @click="closeEpicDialog">取消</MiuixButton>
+        </div>
       </div>
     </MiuixDialog>
   </section>
@@ -746,5 +872,58 @@ function accountErrorMessage(error: unknown): string {
   line-height: 1.7;
   color: #c7ccd6;
   font-family: inherit;
+}
+
+/* Steam 库里有多个 Paradox 游戏时的选择器 */
+.steam-games {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.steam-game {
+  padding: 3px 9px;
+  border: 1px solid #2a3040;
+  border-radius: 999px;
+  background: transparent;
+  color: #c7ccd6;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.steam-game:hover {
+  border-color: #4a5568;
+}
+
+.steam-game.active {
+  border-color: #4c8dff;
+  color: #e8eefc;
+}
+
+/* Epic 设备码授权弹窗 */
+.epic-auth {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 460px;
+}
+
+.epic-code {
+  font-size: 26px;
+  letter-spacing: 5px;
+  font-weight: 600;
+  color: #e8eefc;
+  text-align: center;
+  padding: 8px 0;
+}
+
+.epic-uri {
+  font-size: 12px;
+  color: #8fb4ff;
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 </style>

@@ -114,9 +114,58 @@ export interface PlatformStatus {
   reason?: string | null
 }
 
+/** 本机 Steam 库里识别到的 Paradox 游戏；多于一款时让用户选，选中的 appId 随绑定传回 */
+export interface SteamGame {
+  appId: number
+  name: string
+  installDir: string
+}
+
+/** Epic 设备码授权：userCode 给用户看，verificationUriComplete 直接打开即可登录 */
+export interface EpicDeviceCode {
+  userCode: string
+  verificationUri: string
+  verificationUriComplete: string
+  expiresIn: number
+}
+
+export type EpicAuthState = 'idle' | 'pending' | 'succeeded' | 'failed'
+
+export interface EpicAuthStatus {
+  state: EpicAuthState
+  message?: string | null
+}
+
 export async function getPlatformStatuses(): Promise<PlatformStatus[]> {
   if (!hasHost()) return []
   return invoke<PlatformStatus[]>('account.platforms')
+}
+
+export async function getSteamGames(): Promise<SteamGame[]> {
+  if (!hasHost()) return []
+  return invoke<SteamGame[]>('account.steam.games')
+}
+
+/** 发起 Epic 绑定：拿到设备码后展示，后台会轮询并在用户完成授权时自动绑定 */
+export async function beginEpicSignIn(): Promise<EpicDeviceCode> {
+  if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 WebView2 宿主中运行')
+  return invoke<EpicDeviceCode>('account.epic.begin')
+}
+
+export async function getEpicAuthStatus(): Promise<EpicAuthStatus> {
+  if (!hasHost()) return { state: 'idle' }
+  return invoke<EpicAuthStatus>('account.epic.status')
+}
+
+export async function cancelEpicSignIn(): Promise<void> {
+  if (!hasHost()) return
+  await invoke('account.epic.cancel')
+}
+
+/** 重新打开 Epic 授权页（浏览器被误关时用） */
+export async function openEpicVerificationPage(): Promise<void> {
+  if (!hasHost()) return
+  await invoke('account.epic.open')
 }
 
 export async function bindPlatform(
