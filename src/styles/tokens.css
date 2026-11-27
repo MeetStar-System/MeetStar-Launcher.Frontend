@@ -98,7 +98,7 @@ html[data-theme='dark'] {
   --shadow-pop: 0 24px 64px -20px rgba(0, 0, 0, 0.85);
   --scrim: rgba(6, 8, 12, 0.5);
   --shadow-edge: -28px 0 64px -30px rgba(0, 0, 0, 0.8);
-  --raised: #12161f;
+  --raised: #1b222c;
   --noise-opacity: 0.032;
 }
 
