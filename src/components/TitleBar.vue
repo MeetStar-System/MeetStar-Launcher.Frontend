@@ -20,10 +20,26 @@ async function onToggleMaximize() {
       </button>
       <button class="wc" :title="maximized ? '还原' : '最大化'" @click="onToggleMaximize">
         <svg v-if="!maximized" width="12" height="12" viewBox="0 0 12 12">
-          <rect x="1.5" y="1.5" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.2" />
+          <rect
+            x="1.5"
+            y="1.5"
+            width="9"
+            height="9"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.2"
+          />
         </svg>
         <svg v-else width="12" height="12" viewBox="0 0 12 12">
-          <rect x="1.5" y="3.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.2" />
+          <rect
+            x="1.5"
+            y="3.5"
+            width="7"
+            height="7"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.2"
+          />
           <path d="M3.5 3.5v-2h7v7h-2" fill="none" stroke="currentColor" stroke-width="1.2" />
         </svg>
       </button>

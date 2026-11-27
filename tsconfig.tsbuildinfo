@@ -1,1 +1,1 @@
-{"root":["./src/main.ts","./src/types.ts","./src/vite-env.d.ts","./src/api/bridge.ts","./src/app.vue","./src/components/titlebar.vue","./vite.config.ts"],"version":"6.0.3"}
+{"root":["./src/main.ts","./src/types.ts","./src/vite-env.d.ts","./src/api/bridge.ts","./src/api/ipc.ts","./src/app.vue","./src/components/titlebar.vue","./vite.config.ts"],"version":"6.0.3"}

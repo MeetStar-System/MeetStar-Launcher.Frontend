@@ -1,66 +1,49 @@
+import { invoke, hasHost, IpcError, IpcErrorCode } from './ipc'
 import type { LauncherApp } from '../types'
 
 /**
- * WebView2 宿主对象（C# LauncherBridge）的类型化封装。
- * 在浏览器中调试时 host 为 null，所有方法降级为空实现。
+ * 启动器宿主 API 的类型化封装（IPC 方法名与契约一一对应）。
+ * 在浏览器中调试时降级为空实现/示例行为，不影响 UI 预览。
  */
-interface LauncherHost {
-  LoadAppsJson(): Promise<string>
-  SaveAppsJson(json: string): Promise<void>
-  LaunchApp(name: string): Promise<void>
-  OpenConfigFolder(): Promise<void>
-  MinimizeWindow(): Promise<void>
-  ToggleMaximizeWindow(): Promise<string>
-  CloseWindow(): Promise<void>
-}
-
-function getHost(): LauncherHost | null {
-  const w = window as unknown as {
-    chrome?: { webview?: { hostObjects?: { launcher?: LauncherHost } } }
-  }
-  return w.chrome?.webview?.hostObjects?.launcher ?? null
-}
-
-export const isDesktop = () => getHost() !== null
+export const isDesktop = hasHost
 
 export async function loadApps(): Promise<LauncherApp[]> {
-  const host = getHost()
-  if (!host) return []
-  return JSON.parse(await host.LoadAppsJson()) as LauncherApp[]
+  if (!hasHost()) return []
+  return invoke<LauncherApp[]>('apps.load')
 }
 
 export async function saveApps(apps: LauncherApp[]): Promise<void> {
-  const host = getHost()
-  if (!host) return
-  await host.SaveAppsJson(JSON.stringify(apps))
+  if (!hasHost()) return
+  await invoke('apps.save', apps)
 }
 
 export async function launchApp(name: string): Promise<void> {
-  const host = getHost()
-  if (!host) {
+  if (!hasHost()) {
     console.warn(`[browser] launchApp('${name}') 仅在 WebView2 内可用`)
     return
   }
-  await host.LaunchApp(name)
+  await invoke('app.launch', name)
 }
 
 export async function openConfigFolder(): Promise<void> {
-  const host = getHost()
-  if (!host) return
-  await host.OpenConfigFolder()
+  if (!hasHost()) return
+  await invoke('config.openFolder')
 }
 
 export async function minimizeWindow(): Promise<void> {
-  await getHost()?.MinimizeWindow()
+  if (!hasHost()) return
+  await invoke('window.minimize')
 }
 
 /** 切换最大化/还原，返回切换后的状态 */
 export async function toggleMaximizeWindow(): Promise<string> {
-  const host = getHost()
-  if (!host) return 'normal'
-  return host.ToggleMaximizeWindow()
+  if (!hasHost()) return 'normal'
+  return invoke<string>('window.toggleMaximize')
 }
 
 export async function closeWindow(): Promise<void> {
-  await getHost()?.CloseWindow()
+  if (!hasHost()) return
+  await invoke('window.close')
 }
+
+export { IpcError, IpcErrorCode }
