@@ -5,7 +5,11 @@
  *   响应  { id, ok: true, result } | { id, ok: false, error: { code, message } }
  */
 
-/** 稳定错误码 —— 与 C# 侧 IpcErrorCodes 对应，前端按 code 分支，不依赖 message 文本 */
+/**
+ * 稳定错误码 —— 前端按 code 分支，不依赖 message 文本。
+ * 除 NOT_IN_WEBVIEW 外均来自宿主：内核码见后端 IpcErrorCodes，
+ * account.* 的码由账户模块（私有子模块）定义。
+ */
 export const IpcErrorCode = {
   INVALID_REQUEST: 'INVALID_REQUEST',
   INVALID_PARAMS: 'INVALID_PARAMS',

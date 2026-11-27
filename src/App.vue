@@ -13,6 +13,7 @@ import {
   restoreAccount,
   type AccountState,
 } from './api/account'
+import { isModuleAvailable, MODULE_ACCOUNTS } from './api/modules'
 import type { LauncherApp } from './types'
 
 const apps = ref<LauncherApp[]>([])
@@ -38,10 +39,15 @@ onMounted(async () => {
 })
 
 /**
- * 启动时先尝试静默续期（记住登录），失败再退回当前状态。
+ * 启动时先确认账户模块是否随包分发，再尝试静默续期（记住登录）。
  * 账户模块缺席或网络失败都不应影响主界面加载。
  */
 async function initializeAccount() {
+  if (!(await isModuleAvailable(MODULE_ACCOUNTS))) {
+    accountLabel.value = '账户不可用'
+    return
+  }
+
   try {
     account.value = (await restoreAccount()) ?? (await getAccountState())
   } catch (error) {

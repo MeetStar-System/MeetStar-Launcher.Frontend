@@ -21,6 +21,7 @@ import {
   type EulaInfo,
   type PlatformBinding,
 } from '../api/account'
+import { isModuleAvailable, MODULE_ACCOUNTS } from '../api/modules'
 
 const props = defineProps<{ visible: boolean }>()
 const emit = defineEmits<{
@@ -97,6 +98,13 @@ async function load() {
   loading.value = true
   unavailable.value = false
   try {
+    // 账户逻辑由私有子模块提供并在宿主启动时自注册；子模块缺席时 account.* 根本不存在，
+    // 因此先查模块表，而不是靠捕获 METHOD_NOT_FOUND 猜测
+    if (!(await isModuleAvailable(MODULE_ACCOUNTS))) {
+      unavailable.value = true
+      return
+    }
+
     state.value = await getAccountState()
     loginForm.email = state.value.rememberedEmail ?? loginForm.email
     if (state.value.signedIn) {
