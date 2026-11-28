@@ -10,11 +10,14 @@ const props = defineProps<{
   launching: string | null
   /** 应用名 → 最近一次启动时刻，用于行内的时间提示 */
   lastSeen: Record<string, number>
+  /** 首页处于激活态：没有选中任何游戏且停在资料库视图 */
+  homeActive: boolean
   /** 设置视图处于激活态：侧栏里的设置行也会吃到滑动胶囊 */
   settingsActive: boolean
 }>()
 
 const emit = defineEmits<{
+  home: []
   select: [name: string]
   settings: []
 }>()
@@ -186,18 +189,7 @@ function select(name: string) {
     :class="{ collapsed: size.collapsed, dragging }"
     :style="{ '--sb-w': size.collapsed ? `${WIDTH_COLLAPSED}px` : `${size.width}px` }"
   >
-    <!-- 顶部：折叠开关（展开态是整行按钮，折叠态是居中方块） -->
-    <button
-      type="button"
-      class="sb-toggle"
-      :aria-label="size.collapsed ? '展开侧边栏' : '折叠侧边栏'"
-      @click="toggleCollapsed"
-    >
-      <Icon name="layout-sidebar" :size="17" />
-      <span v-if="!size.collapsed" class="sb-toggle-text">游戏库</span>
-    </button>
-
-    <!-- 导航：自上而下，紧贴开关；选中态是滑动的胶囊背景 -->
+    <!-- 列表：展开开关 / 首页 / 游戏… / 设置，全部同一套行样式，展开与收缩只差文字 -->
     <nav
       ref="listEl"
       class="sb-nav"
@@ -208,6 +200,39 @@ function select(name: string) {
     >
       <div ref="pillEl" class="sb-pill" aria-hidden="true" />
       <div ref="indicatorEl" class="sb-pill-bar" aria-hidden="true" />
+
+      <!-- 展开开关：与列表行同构（同一行高、同一徽标），两种形态观感一致 -->
+      <button
+        type="button"
+        class="game-row sb-toggle-row"
+        :aria-label="size.collapsed ? '展开侧边栏' : '收起侧边栏'"
+        :title="size.collapsed ? '展开侧边栏' : '收起侧边栏'"
+        @click="toggleCollapsed"
+      >
+        <span class="row-emblem">
+          <Icon name="layout-sidebar" :size="16" />
+        </span>
+        <span v-if="!size.collapsed" class="row-body">
+          <span class="row-name">收起侧边栏</span>
+        </span>
+      </button>
+
+      <!-- 首页：回到空白主页 -->
+      <button
+        type="button"
+        class="game-row sb-home"
+        role="option"
+        :aria-selected="homeActive"
+        :title="size.collapsed ? '首页' : undefined"
+        @click="emit('home')"
+      >
+        <span class="row-emblem">
+          <Icon name="home" :size="16" />
+        </span>
+        <span v-if="!size.collapsed" class="row-body">
+          <span class="row-name">首页</span>
+        </span>
+      </button>
 
       <button
         v-for="(app, index) in apps"
@@ -282,45 +307,13 @@ function select(name: string) {
   user-select: none;
 }
 
-/* 折叠开关：展开态是一整行，折叠态是居中方块 */
-.sb-toggle {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  height: 36px;
-  margin: 10px 10px 6px;
-  padding: 0 10px;
-  border-radius: var(--r-control);
-  border: none;
-  background: transparent;
-  color: var(--ink-2);
-  transition:
-    background var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
+/* 展开开关与首页：复用 .game-row 的行样式，只补分组间距 */
+.sb-toggle-row {
+  margin-bottom: 2px;
 }
 
-.sb-toggle:hover {
-  background: var(--face);
-  color: var(--ink);
-}
-
-.sb-toggle:active {
-  transform: scale(0.96);
-}
-
-.sb-toggle-text {
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.collapsed .sb-toggle {
-  width: 44px;
-  height: 44px;
-  margin: 10px auto 4px;
-  padding: 0;
-  justify-content: center;
+.sb-home {
+  margin-bottom: 6px;
 }
 
 /* 导航：自上而下铺开，选中胶囊绝对定位在这层 */
@@ -331,7 +324,7 @@ function select(name: string) {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 0 8px 8px;
+  padding: 8px 8px 8px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }

@@ -231,6 +231,12 @@ function onSelect(name: string) {
   view.value = 'library'
 }
 
+/** 回到首页：清掉选中即显示空白主页字标 */
+function goHome() {
+  selectedName.value = null
+  view.value = 'library'
+}
+
 function launchSelected() {
   const app = selected.value
   if (app) void onLaunch(app)
@@ -475,7 +481,9 @@ function errorMessage(error: unknown): string {
           :selected="view === 'library' ? (selected?.name ?? null) : null"
           :launching="launching"
           :last-seen="lastSeen"
+          :home-active="view === 'library' && !selected"
           :settings-active="view === 'settings'"
+          @home="goHome"
           @select="onSelect"
           @settings="view = 'settings'"
         />
