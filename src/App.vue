@@ -20,6 +20,7 @@ import {
   loadApps,
   saveApps,
   launchApp,
+  detectParadoxGames,
   openConfigFolder,
   getConfigPath,
   isDesktop,
@@ -36,7 +37,7 @@ import { isModuleAvailable, MODULE_ACCOUNTS } from './api/modules'
 import type { LauncherApp } from './types'
 
 type LaunchEvent = { name: string; at: number }
-type View = 'library' | 'settings' | 'account'
+type View = 'library' | 'settings'
 
 const apps = ref<LauncherApp[]>([])
 const desktop = isDesktop()
@@ -48,6 +49,11 @@ const dialogVisible = ref(false)
 const editing = ref<LauncherApp | null>(null)
 const pendingDelete = ref<LauncherApp | null>(null)
 const menu = ref<{ x: number; y: number; app: LauncherApp } | null>(null)
+
+/** 账户弹窗的开关（账户内容在 AccountView 内部，这里只管开合） */
+const accountOpen = ref(false)
+/** 正在扫描本机已装的 P 社游戏 */
+const scanning = ref(false)
 
 const account = ref<AccountState | null>(null)
 const accountLabel = ref('登录账户')
@@ -156,7 +162,43 @@ onMounted(async () => {
   }
 
   await initializeAccount()
+
+  // 首次进入静默扫描一次：扫到就自动入库，扫不到不打扰
+  if (desktop) void scanGames(false)
 })
+
+/**
+ * 扫描本机已安装的 P 社游戏并合并入库。
+ * 启动时的静默扫描不播报「没有发现」，手动扫描会给出结果反馈。
+ */
+async function scanGames(notifyWhenNone = true) {
+  if (scanning.value || !desktop) return
+  scanning.value = true
+  try {
+    const detected = await detectParadoxGames()
+    const known = new Set(apps.value.map((item) => (item.executablePath || '').toLowerCase()))
+    const fresh = detected.filter((item) => !known.has((item.executablePath || '').toLowerCase()))
+
+    if (fresh.length) {
+      apps.value = [...apps.value, ...fresh]
+      try {
+        await saveApps(apps.value)
+      } catch (error) {
+        notify(errorMessage(error), { dismissible: true })
+      }
+      if (!selectedName.value) selectedName.value = fresh[0].name
+      notify(
+        fresh.length === 1 ? `已导入「${fresh[0].name}」` : `已导入 ${fresh.length} 款检测到的游戏`,
+      )
+    } else if (notifyWhenNone) {
+      notify('没有发现新的游戏')
+    }
+  } catch (error) {
+    notify(errorMessage(error), { dismissible: true })
+  } finally {
+    scanning.value = false
+  }
+}
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onGlobalKey)
@@ -169,6 +211,7 @@ onBeforeUnmount(() => {
 function onGlobalKey(event: KeyboardEvent) {
   if (event.key === 'Escape') {
     if (menu.value || dialogVisible.value || pendingDelete.value) return
+    if (accountOpen.value) return // 账户弹窗自己处理 Esc
     if (query.value) {
       query.value = ''
       return
@@ -287,11 +330,6 @@ function onAccountChanged(state: AccountState | null) {
   const cache = readAccountCache()
   accountLabel.value =
     cache?.profile?.displayName || cache?.profile?.email || state.rememberedEmail || '已登录'
-}
-
-function openAdd() {
-  editing.value = null
-  dialogVisible.value = true
 }
 
 function openEdit(app: LauncherApp) {
@@ -458,8 +496,8 @@ function errorMessage(error: unknown): string {
         :account-label="accountLabel"
         :account-available="accountAvailable"
         :account-initial="accountInitial"
-        :account-active="view === 'account'"
-        @account="view = 'account'"
+        :account-active="accountOpen"
+        @account="accountOpen = !accountOpen"
       />
 
       <div class="body">
@@ -471,9 +509,10 @@ function errorMessage(error: unknown): string {
           :query="query"
           :launching="launching"
           :last-seen="lastSeen"
+          :scanning="scanning"
           @update:query="query = $event"
           @select="onSelect"
-          @add="openAdd"
+          @scan="scanGames()"
           @settings="view = 'settings'"
         />
 
@@ -488,8 +527,6 @@ function errorMessage(error: unknown): string {
             @update:material="setMaterial"
             @open-folder="openConfigFolder()"
           />
-
-          <AccountView v-else-if="view === 'account'" @changed="onAccountChanged" />
 
           <GameDetail
             v-else-if="selected"
@@ -507,27 +544,26 @@ function errorMessage(error: unknown): string {
           <div v-else-if="query" class="no-result">没有匹配「{{ query }}」的游戏</div>
 
           <div v-else class="empty pane rise">
-            <Icon class="empty-icon" name="inbox" :size="34" />
-            <h2>库里还没有游戏</h2>
+            <Icon class="empty-icon" name="gamepad" :size="34" />
+            <h2>{{ scanning ? '正在扫描本机已装的 P 社游戏…' : '没有检测到已安装的 P 社游戏' }}</h2>
             <p>
-              添加一款已安装的游戏：选择它的可执行文件，确认名称与图标，之后点「开始游戏」即可启动。
+              启动器会自动查找 Steam 库中已安装的 Paradox 游戏；装好新游戏后点「扫描」随时重新查找。
             </p>
 
             <div class="empty-actions">
-              <Btn variant="primary" size="lg" @click="openAdd">
-                <Icon name="plus" :size="13" />
-                添加游戏
+              <Btn
+                variant="primary"
+                size="lg"
+                :disabled="scanning || !desktop"
+                @click="scanGames()"
+              >
+                <Icon name="refresh" :size="14" />
+                {{ scanning ? '扫描中…' : '扫描本机游戏' }}
               </Btn>
               <Btn size="lg" :disabled="!desktop" @click="openConfigFolder()">
                 <Icon name="folder" :size="14" />
                 打开配置目录
               </Btn>
-            </div>
-
-            <div class="empty-steps">
-              <span class="step"><b>1</b>选择 exe</span>
-              <span class="step"><b>2</b>确认名称与图标</span>
-              <span class="step"><b>3</b>点「开始游戏」</span>
             </div>
           </div>
         </main>
@@ -538,6 +574,8 @@ function errorMessage(error: unknown): string {
         :theme="theme"
         @toggle-theme="setTheme(theme === 'light' ? 'dark' : 'light')"
       />
+
+      <AccountView v-model:open="accountOpen" @changed="onAccountChanged" />
 
       <AppEditDialog
         v-model:visible="dialogVisible"

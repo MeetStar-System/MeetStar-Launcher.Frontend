@@ -129,6 +129,12 @@ svg {
   animation: rise-in var(--dur-enter) var(--ease-out) backwards;
 }
 
+/* 带 --i 序号的行级入场：列表自带的 stagger，重扫/过滤后重新播放 */
+.rise-in {
+  animation: rise-in var(--dur-enter) var(--ease-out) backwards;
+  animation-delay: calc(var(--stagger) * min(var(--i, 0), 10));
+}
+
 .stagger > *:nth-child(1) {
   animation-delay: calc(var(--stagger) * 0);
 }

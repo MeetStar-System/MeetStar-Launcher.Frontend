@@ -250,7 +250,7 @@
   max-height: calc(100vh - 80px);
   display: flex;
   flex-direction: column;
-  border-radius: var(--r-panel);
+  border-radius: var(--r-modal);
   border: 1px solid var(--line-strong);
   background-color: var(--pop-fill);
   backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
@@ -258,13 +258,15 @@
   box-shadow:
     inset 0 1px 0 var(--line-top),
     var(--shadow-pop);
-  animation: dialog-in var(--dur-base) var(--ease-out);
+  /* 弹簧过冲：上浮 + 放大越过终值再回正，比纯 ease-out 更有实体感 */
+  animation: dialog-in var(--dur-drawer) var(--ease-overshoot);
+  will-change: transform, opacity;
 }
 
 @keyframes dialog-in {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.985);
+    transform: translateY(16px) scale(0.94);
   }
 }
 

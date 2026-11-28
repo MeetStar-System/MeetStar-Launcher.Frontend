@@ -34,6 +34,7 @@
   --r-control: 8px;
   --r-card: 10px;
   --r-panel: 14px;
+  --r-modal: 18px;
   --r-emblem: 13px;
 
   /* 间距六档 */
@@ -54,16 +55,22 @@
   --fs-display: 30px;
   --tracking-label: 0.09em;
 
-  /* 动效：press 是按下反馈，fast 是状态切换，base 是层级切换 */
+  /* 动效：press 是按下反馈，fast 是状态切换，base 是层级切换，
+     drawer 是浮层滑入（更长、先慢后极慢落地，带轻微弹簧） */
   --dur-press: 80ms;
   --dur-fast: 110ms;
   --dur-base: 170ms;
   --dur-enter: 210ms;
+  --dur-drawer: 460ms;
   --stagger: 26ms;
   --ease: cubic-bezier(0.2, 0.8, 0.3, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   /* 弹簧：终点回弹约 4%，用于选中指示条与分段控件滑块 */
   --ease-spring: cubic-bezier(0.22, 1.18, 0.36, 1);
+  /* 过冲弹簧：入场终值越过再回正，用于抽屉与大卡片的登场 */
+  --ease-overshoot: cubic-bezier(0.34, 1.56, 0.64, 1);
+  /* 匀加速-匀减速：位移类过渡中段最稳，用于抽屉退场与横向位移动画 */
+  --ease-swift: cubic-bezier(0.45, 0, 0.15, 1);
 
   /* 亮色（默认） */
   --canvas: #e3e7ee;
@@ -92,11 +99,11 @@
   --ink: #121821;
   --ink-2: #4d5764;
   --ink-3: #78828f;
-  --accent: #a97c22;
-  /* 金色当文字用时对比不足（#a97c22 on 白 ≈ 3.7:1），文字另给一档更深的 */
-  --accent-text: #86600f;
-  --accent-soft: rgba(169, 124, 34, 0.13);
-  --accent-ink: #171004;
+  --accent: #8e8cd8;
+  /* 紫罗兰当文字用时对比不足（#8e8cd8 on 白 ≈ 3.2:1），文字另给一档更深的 */
+  --accent-text: #514db3;
+  --accent-soft: rgba(142, 140, 216, 0.14);
+  --accent-ink: #14113d;
   --success: #1f8f55;
   --danger: #c33a2c;
 
@@ -138,10 +145,10 @@ html[data-theme='dark'] {
   --ink: #e9edf4;
   --ink-2: #9aa4b3;
   --ink-3: #6c7684;
-  --accent: #d3a558;
-  --accent-text: #d3a558;
-  --accent-soft: rgba(211, 165, 88, 0.14);
-  --accent-ink: #180f02;
+  --accent: #a5a3e8;
+  --accent-text: #b9b7f2;
+  --accent-soft: rgba(165, 163, 232, 0.16);
+  --accent-ink: #14113d;
   --success: #4ec98a;
   --danger: #e0574a;
 

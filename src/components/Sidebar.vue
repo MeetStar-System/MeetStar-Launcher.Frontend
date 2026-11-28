@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, reactive, ref } from 'vue'
 import Icon from './ui/Icon.vue'
-import Tooltip from './ui/Tooltip.vue'
 import { fileName, relativeTime } from '../format'
 import type { LauncherApp } from '../types'
 
@@ -13,12 +12,14 @@ const props = defineProps<{
   launching: string | null
   /** 应用名 → 最近一次启动时刻，用于行内的时间提示 */
   lastSeen: Record<string, number>
+  /** 正在扫描本机已装的 P 社游戏 */
+  scanning: boolean
 }>()
 
 const emit = defineEmits<{
   'update:query': [value: string]
   select: [name: string]
-  add: []
+  scan: []
   settings: []
 }>()
 
@@ -154,12 +155,12 @@ onBeforeUnmount(() => {
     :class="{ collapsed: size.collapsed, dragging }"
     :style="{ '--sb-w': size.collapsed ? `${WIDTH_COLLAPSED}px` : `${size.width}px` }"
   >
+    <!-- 头部：折叠开关 + 标题 + 数量 -->
     <div class="sb-head">
       <button
         type="button"
         class="icon-btn sb-toggle"
         :aria-label="size.collapsed ? '展开侧边栏' : '折叠侧边栏'"
-        :title="size.collapsed ? '展开侧边栏' : '折叠侧边栏'"
         @click="toggleCollapsed"
       >
         <Icon name="chevron" :size="14" class="sb-chevron" />
@@ -170,6 +171,7 @@ onBeforeUnmount(() => {
       </template>
     </div>
 
+    <!-- 搜索 -->
     <label v-if="!size.collapsed && total" class="sb-search">
       <Icon name="search" :size="13" />
       <input
@@ -182,6 +184,7 @@ onBeforeUnmount(() => {
       />
     </label>
 
+    <!-- 列表：行级 stagger 入场 -->
     <nav
       ref="listEl"
       class="sb-list"
@@ -191,11 +194,12 @@ onBeforeUnmount(() => {
       @keydown.up.prevent="move(-1)"
     >
       <button
-        v-for="app in apps"
+        v-for="(app, index) in apps"
         :key="app.name"
         type="button"
-        class="game-row"
+        class="game-row rise-in"
         role="option"
+        :style="{ '--i': index }"
         :aria-selected="app.name === selected"
         :title="size.collapsed ? `${app.name}（${meta(app)}）` : undefined"
         @click="emit('select', app.name)"
@@ -214,32 +218,35 @@ onBeforeUnmount(() => {
       </button>
 
       <template v-if="!size.collapsed">
-        <p v-if="!apps.length && query" class="sb-empty">没有匹配「{{ query }}」的游戏</p>
+        <p v-if="!apps.length && scanning" class="sb-empty">正在扫描本机已装的 P 社游戏…</p>
+        <p v-else-if="!apps.length && query" class="sb-empty">没有匹配「{{ query }}」的游戏</p>
         <p v-else-if="!apps.length" class="sb-empty">
-          库里还没有游戏。点下面的「添加游戏」，把已安装的 exe 加进来。
+          没有检测到已安装的 P 社游戏。装好游戏后点下面的「扫描」，或确认 Steam 库里已有它。
         </p>
       </template>
     </nav>
 
+    <!-- 底部：扫描 + 设置 -->
     <div class="sb-foot">
-      <Tooltip content="添加游戏" side="top">
-        <button
-          type="button"
-          class="sb-add"
-          :class="{ 'sb-add-icon': size.collapsed }"
-          aria-label="添加游戏"
-          @click="emit('add')"
-        >
-          <Icon name="plus" :size="13" />
-          <span v-if="!size.collapsed">添加游戏</span>
-        </button>
-      </Tooltip>
+      <button
+        type="button"
+        class="sb-add"
+        :class="{ 'sb-add-icon': size.collapsed }"
+        aria-label="扫描已安装的 P 社游戏"
+        :disabled="scanning"
+        @click="emit('scan')"
+      >
+        <Icon
+          :name="scanning ? 'radar-2' : 'refresh'"
+          :size="14"
+          :class="{ 'icon-spin': scanning }"
+        />
+        <span v-if="!size.collapsed">{{ scanning ? '扫描中…' : '扫描本机游戏' }}</span>
+      </button>
 
-      <Tooltip content="设置" side="top">
-        <button type="button" class="icon-btn" aria-label="设置" @click="emit('settings')">
-          <Icon name="sliders" :size="15" />
-        </button>
-      </Tooltip>
+      <button type="button" class="icon-btn" aria-label="设置" @click="emit('settings')">
+        <Icon name="sliders" :size="15" />
+      </button>
     </div>
 
     <!-- 拖拽调宽手柄：贴在侧栏右缘；双击恢复默认宽度 -->
@@ -267,16 +274,7 @@ onBeforeUnmount(() => {
 /* 拖拽期间关掉过渡，宽度直接跟手 */
 .sidebar.dragging {
   transition: none;
-}
-
-.sidebar.collapsed {
-  width: var(--sb-w);
-}
-
-.sb-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  user-select: none;
 }
 
 .sb-chevron {
@@ -288,15 +286,7 @@ onBeforeUnmount(() => {
   transform: none;
 }
 
-/* 折叠态：整栏的子元素都按轨道规矩居中 */
-.collapsed .sb-head {
-  justify-content: center;
-}
-
-.collapsed .sb-head .sb-toggle {
-  margin-right: 0;
-}
-
+/* 折叠态：行收缩为居中徽标 */
 .collapsed .game-row {
   padding: 0;
   justify-content: center;
@@ -306,6 +296,17 @@ onBeforeUnmount(() => {
   position: absolute;
   right: 6px;
   bottom: 6px;
+}
+
+/* 扫描中的雷达图标 */
+.icon-spin {
+  animation: sb-spin 900ms linear infinite;
+}
+
+@keyframes sb-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* 右缘调宽手柄：常规时隐形，悬停与拖拽时显出细高亮条 */
@@ -324,9 +325,5 @@ onBeforeUnmount(() => {
 .sb-grip:hover,
 .sidebar.dragging .sb-grip {
   background: color-mix(in srgb, var(--accent) 40%, transparent);
-}
-
-.sidebar.dragging {
-  user-select: none;
 }
 </style>

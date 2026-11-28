@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { NButton, NInput, NModal, NSpin, NSwitch, NTabPane, NTabs, NTag } from 'naive-ui'
 import { IpcError } from '../api/ipc'
 import {
@@ -40,11 +40,19 @@ import {
 import { isModuleAvailable, MODULE_ACCOUNTS } from '../api/modules'
 import { relativeTime } from '../format'
 import Icon from './ui/Icon.vue'
+import ModalDialog from './ui/ModalDialog.vue'
 import { notify } from './ui/toast'
 
+const props = defineProps<{ open: boolean }>()
+
 const emit = defineEmits<{
+  'update:open': [value: boolean]
   changed: [state: AccountState | null]
 }>()
+
+function requestClose() {
+  emit('update:open', false)
+}
 
 const ready = ref(false)
 const unavailable = ref(false)
@@ -116,11 +124,39 @@ const canRegister = computed(
     registerError.value === '',
 )
 
-onMounted(() => {
-  void initialize()
+watch(
+  () => props.open,
+  (open) => {
+    if (open) {
+      window.addEventListener('keydown', onKeydown, true)
+      void initialize()
+      return
+    }
+    window.removeEventListener('keydown', onKeydown, true)
+    // 关闭时收掉 Epic 轮询，避免后台突然完成一次绑定
+    void closeEpicDialog()
+  },
+)
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown, true)
+  stopEpicPolling()
 })
 
-onBeforeUnmount(() => stopEpicPolling())
+/**
+ * Esc 分层：内层弹窗（EULA / Epic 设备码）开着时先关内层，
+ * 并挡住外层对话框与 naive 组件的 Esc 监听（本监听注册在前、capture 相位先跑）。
+ */
+function onKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Escape') return
+  if (eulaVisible.value) {
+    event.stopPropagation()
+    eulaVisible.value = false
+  } else if (epicDialogVisible.value) {
+    event.stopPropagation()
+    void closeEpicDialog()
+  }
+}
 
 /**
  * 开页流程：有缓存先渲染缓存（零网络请求），过期或没有缓存才回源。
@@ -489,20 +525,15 @@ function accountErrorMessage(error: unknown): string {
 </script>
 
 <template>
-  <section class="account pane">
-    <header class="page-head">
-      <div class="page-title">
-        <h1>账户</h1>
-        <template v-if="cachedAt">
-          <NTag size="small" :bordered="true">缓存于 {{ relativeTime(cachedAt) }}</NTag>
-          <NButton quaternary size="tiny" :disabled="busy" @click="refresh({ silent: false })">
-            刷新
-          </NButton>
-        </template>
-      </div>
-    </header>
+  <ModalDialog :open="open" title="账户" :width="620" @close="requestClose">
+    <div v-if="cachedAt" class="account-toolbar">
+      <NTag size="small" round>缓存于 {{ relativeTime(cachedAt) }}</NTag>
+      <NButton quaternary size="tiny" :disabled="busy" @click="refresh({ silent: false })">
+        刷新
+      </NButton>
+    </div>
 
-    <div v-if="!ready && !unavailable" class="page-loading">
+    <div v-if="!ready && !unavailable" class="account-loading">
       <NSpin size="small" />
     </div>
 
@@ -750,49 +781,33 @@ function accountErrorMessage(error: unknown): string {
         <NButton size="small" @click="closeEpicDialog">取消</NButton>
       </div>
     </NModal>
-  </section>
+  </ModalDialog>
 </template>
 
 <style scoped>
-.account {
-  padding: var(--sp-4) var(--sp-5);
-  overflow-y: auto;
-}
-
-.page-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin-bottom: var(--sp-4);
-}
-
-.page-title {
+.account-toolbar {
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
 }
 
-.page-title h1 {
-  font-size: 17px;
-  font-weight: 600;
-  margin: 0;
-}
-
-.page-loading {
+.account-loading {
   display: grid;
   place-items: center;
-  padding: 64px 0;
+  padding: 48px 0;
 }
 
 .page-body {
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
-  max-width: 640px;
 }
 
 .page-body.narrow {
   max-width: 420px;
+  margin: 0 auto;
 }
 
 .notice {

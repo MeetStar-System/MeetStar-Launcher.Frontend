@@ -17,6 +17,12 @@ export async function saveApps(apps: LauncherApp[]): Promise<void> {
   await invoke('apps.save', apps)
 }
 
+/** 探测本机已安装的 P 社游戏（Steam 库）；只返回候选，不写入配置 */
+export async function detectParadoxGames(): Promise<LauncherApp[]> {
+  if (!hasHost()) return []
+  return invoke<LauncherApp[]>('apps.detectParadox')
+}
+
 export async function launchApp(name: string): Promise<void> {
   if (!hasHost()) {
     console.warn(`[browser] launchApp('${name}') 仅在 WebView2 内可用`)
