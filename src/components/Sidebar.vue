@@ -217,7 +217,7 @@ function select(name: string) {
         @click="emit('home')"
       >
         <span class="row-emblem">
-          <Icon name="home" :size="19" />
+          <span class="home-glyph" aria-hidden="true" />
         </span>
         <span v-if="!size.collapsed" class="row-body">
           <span class="row-name">首页</span>
@@ -374,6 +374,19 @@ function select(name: string) {
 }
 
 .sb-settings[aria-selected='true'] .row-emblem {
+  color: var(--accent-text);
+}
+
+/* 首页行：透底四芒星，与标题栏、主页字标共用同一张遮罩图 */
+.home-glyph {
+  width: 19px;
+  height: 19px;
+  background: currentColor;
+  -webkit-mask: url('../assets/mark.png') center / contain no-repeat;
+  mask: url('../assets/mark.png') center / contain no-repeat;
+}
+
+.sb-home .row-emblem {
   color: var(--accent-text);
 }
 

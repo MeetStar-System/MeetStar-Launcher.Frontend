@@ -8,40 +8,23 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const ICONS = [
-  // 旧 sprite 名的等价物
-  'star-filled',
-  'apps',
+  // 全部实际调用点用到的图标（纯 Iconify，无 sprite 依赖）
+  'x',
   'user',
   'folder',
-  'search',
-  'adjustments-horizontal',
-  'plus',
-  'player-play-filled',
-  'dots',
-  'x',
-  'chevron-right',
-  'chevron-left',
-  'inbox',
   'pencil',
+  'dots',
+  'player-play-filled',
+  'chevron-right',
   'trash',
   'sun-filled',
   'moon-filled',
-  'check',
-  'link',
   'shield',
   'device-gamepad-2',
-  // 本轮新增
   'refresh',
   'radar-2',
-  'loader-2',
-  'mail',
-  'lock',
-  'logout',
-  'world',
-  'external-link',
   'settings',
-  'circle-check',
-  'sparkles',
+  'layout-sidebar',
 ]
 
 const src = JSON.parse(
