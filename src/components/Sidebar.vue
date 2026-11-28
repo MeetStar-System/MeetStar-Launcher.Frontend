@@ -69,42 +69,33 @@ function toggleCollapsed() {
 
 const listEl = ref<HTMLElement | null>(null)
 const pillEl = ref<HTMLElement | null>(null)
-const indicatorEl = ref<HTMLElement | null>(null)
 
-/* ── 滑动选中胶囊：一块圆角背景 + 左缘细条，随选中项整体滑过去 ── */
+/* ── 滑动选中胶囊：一块圆角背景随选中项滑过去 ── */
 let pillReady = false
 
 function updatePill() {
   const nav = listEl.value
   const pill = pillEl.value
-  const bar = indicatorEl.value
-  if (!nav || !pill || !bar) return
+  if (!nav || !pill) return
 
   const target = nav.querySelector<HTMLElement>('.game-row[aria-selected="true"]')
   if (!target) {
     pill.style.opacity = '0'
-    bar.style.opacity = '0'
     pillReady = false
     return
   }
 
-  const rowH = target.offsetHeight
   pill.style.top = `${target.offsetTop}px`
-  pill.style.height = `${rowH}px`
-  bar.style.top = `${target.offsetTop + Math.round((rowH - 20) / 2)}px`
-  bar.style.height = '20px'
+  pill.style.height = `${target.offsetHeight}px`
 
   // 首次出现不播滑行动画，直接落位
   if (!pillReady) {
     pill.style.transition = 'none'
-    bar.style.transition = 'none'
     void pill.offsetHeight
     pill.style.transition = ''
-    bar.style.transition = ''
     pillReady = true
   }
   pill.style.opacity = '1'
-  bar.style.opacity = '1'
 }
 
 let resizeObserver: ResizeObserver | undefined
@@ -199,7 +190,6 @@ function select(name: string) {
       @keydown.up.prevent="move(-1)"
     >
       <div ref="pillEl" class="sb-pill" aria-hidden="true" />
-      <div ref="indicatorEl" class="sb-pill-bar" aria-hidden="true" />
 
       <!-- 展开开关：与列表行同构（同一行高、同一徽标），两种形态观感一致 -->
       <button
@@ -329,7 +319,7 @@ function select(name: string) {
   overscroll-behavior: contain;
 }
 
-/* 滑动选中胶囊：背景块 + 左缘细条，随选中项滑过去 */
+/* 滑动选中胶囊：只留一块背景，弹簧缓动跟随选中项 */
 .sb-pill {
   position: absolute;
   left: 8px;
@@ -337,21 +327,6 @@ function select(name: string) {
   border-radius: var(--r-control);
   background: var(--face-active);
   box-shadow: inset 0 1px 0 var(--line-top);
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    top var(--dur-base) var(--ease-spring),
-    height var(--dur-base) var(--ease-spring),
-    opacity var(--dur-fast) var(--ease);
-}
-
-.sb-pill-bar {
-  position: absolute;
-  left: 8px;
-  width: 3px;
-  z-index: 2;
-  border-radius: 0 3px 3px 0;
-  background: var(--accent);
   opacity: 0;
   pointer-events: none;
   transition:
@@ -470,8 +445,9 @@ function select(name: string) {
 }
 
 /* 折叠态：整行变成居中的大徽标，点选面积即徽标本体 */
+/* 折叠态只留干净的图标：去掉徽标方框，靠滑动胶囊单层表达选中 */
 .collapsed .game-row {
-  height: 48px;
+  height: 44px;
   padding: 0;
   justify-content: center;
 }
@@ -479,8 +455,25 @@ function select(name: string) {
 .collapsed .row-emblem {
   width: 44px;
   height: 44px;
-  font-size: 18px;
-  border-radius: 12px;
+  font-size: 17px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-2);
+}
+
+.collapsed .row-emblem img {
+  border-radius: 10px;
+}
+
+.collapsed .game-row[aria-selected='true'] .row-emblem {
+  color: var(--accent-text);
+}
+
+/* 键盘焦点收在行内，不额外套一圈突出的紫色轮廓 */
+.sb-nav .game-row:focus-visible {
+  outline-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: -2px;
 }
 
 .collapsed .row-busy {
@@ -492,6 +485,14 @@ function select(name: string) {
 /* 设置行：紧跟游戏列表之后，与游戏行之间留一点呼吸空隙 */
 .sb-settings {
   margin-top: 6px;
+}
+
+.collapsed .sb-home {
+  margin-bottom: 2px;
+}
+
+.collapsed .sb-settings {
+  margin-top: 2px;
 }
 
 .sb-settings .row-emblem {
