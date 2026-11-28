@@ -84,7 +84,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown, true))
         <header class="dialog-head">
           <h2>{{ title }}</h2>
           <button class="icon-btn" type="button" aria-label="关闭" @click="requestClose">
-            <Icon name="close" :size="15" />
+            <Icon name="x" :size="15" />
           </button>
         </header>
 

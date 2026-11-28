@@ -246,7 +246,12 @@ svg {
 }
 
 .brand-mark {
+  width: 15px;
+  height: 15px;
   color: var(--accent-text);
+  background: currentColor;
+  -webkit-mask: url('../assets/mark.png') center / contain no-repeat;
+  mask: url('../assets/mark.png') center / contain no-repeat;
 }
 
 .brand-name {
@@ -630,11 +635,13 @@ svg {
   color: var(--ink-3);
 }
 
-/* 主页：留白 + 居中字标。默认不承载任何操作，操作都在侧栏与详情页 */
+/* 主页：字标定位在整个窗口的正中心（fixed 脱离内容流，不计标题栏/状态栏的偏移） */
 .home {
-  flex: 1;
+  position: fixed;
+  inset: 0;
   display: grid;
   place-items: center;
+  pointer-events: none;
 }
 
 .home-mark {
@@ -645,9 +652,15 @@ svg {
   text-align: center;
 }
 
-.home-mark .home-icon {
-  color: var(--accent-text);
+/* 四芒星图形：以 alpha 通道做 CSS mask，颜色跟随 currentColor（明暗主题都可见） */
+.home-star {
+  width: 42px;
+  height: 42px;
   margin-bottom: 2px;
+  color: var(--accent-text);
+  background: currentColor;
+  -webkit-mask: url('../assets/mark.png') center / contain no-repeat;
+  mask: url('../assets/mark.png') center / contain no-repeat;
 }
 
 .home-mark h1 {

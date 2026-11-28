@@ -63,19 +63,19 @@ function onMore(event: MouseEvent) {
       <div class="hero-actions">
         <Btn variant="primary" size="lg" :disabled="launching !== null" @click="emit('launch')">
           <span v-if="busy" class="btn-spinner" aria-hidden="true" />
-          <Icon v-else name="play" :size="12" />
+          <Icon v-else name="player-play-filled" :size="12" />
           {{ busy ? '启动中' : '开始游戏' }}
         </Btn>
 
         <Tooltip content="编辑" side="bottom">
           <button type="button" class="icon-btn" aria-label="编辑" @click="emit('edit')">
-            <Icon name="edit" :size="15" />
+            <Icon name="pencil" :size="15" />
           </button>
         </Tooltip>
 
         <Tooltip content="更多" side="bottom">
           <button type="button" class="icon-btn" aria-label="更多操作" @click="onMore">
-            <Icon name="more" :size="15" />
+            <Icon name="dots" :size="15" />
           </button>
         </Tooltip>
       </div>

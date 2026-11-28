@@ -536,7 +536,7 @@ function accountErrorMessage(error: unknown): string {
       <header class="drawer-head">
         <h2 class="drawer-title">账户</h2>
         <button type="button" class="icon-btn" aria-label="关闭" @click="requestClose">
-          <Icon name="close" :size="15" />
+          <Icon name="x" :size="15" />
         </button>
       </header>
 
@@ -642,7 +642,7 @@ function accountErrorMessage(error: unknown): string {
             <button type="button" class="row row-button" @click="openEula">
               <span class="brand-glyph"><Icon name="shield" :size="14" /></span>
               <span class="row-body"><span class="row-title">用户协议</span></span>
-              <Icon name="chevron" :size="13" />
+              <Icon name="chevron-right" :size="13" />
             </button>
             <button type="button" class="row row-button" :disabled="busy" @click="doSignOut">
               <span class="brand-glyph"><Icon name="user" :size="14" /></span>

@@ -23,7 +23,7 @@ async function onToggleMaximize() {
 <template>
   <header class="titlebar">
     <div class="brand">
-      <Icon class="brand-mark" name="mark" :size="16" />
+      <span class="brand-mark" aria-hidden="true" />
       <span class="brand-name">MeetStar Launcher</span>
     </div>
 

@@ -10,7 +10,6 @@ import AccountView from './components/AccountView.vue'
 import StatusBar from './components/StatusBar.vue'
 import AppEditDialog from './components/AppEditDialog.vue'
 import Btn from './components/ui/Btn.vue'
-import Icon from './components/ui/Icon.vue'
 import Menu from './components/ui/Menu.vue'
 import ModalDialog from './components/ui/ModalDialog.vue'
 import ToastHost from './components/ui/ToastHost.vue'
@@ -119,8 +118,8 @@ const recentOthers = computed(() => {
 })
 
 const menuItems: MenuItem[] = [
-  { id: 'launch', label: '开始游戏', icon: 'play' },
-  { id: 'edit', label: '编辑', icon: 'edit' },
+  { id: 'launch', label: '开始游戏', icon: 'player-play-filled' },
+  { id: 'edit', label: '编辑', icon: 'pencil' },
   { id: 'delete', label: '从列表移除', icon: 'trash', danger: true, separatorBefore: true },
 ]
 
@@ -476,6 +475,7 @@ function errorMessage(error: unknown): string {
           :selected="view === 'library' ? (selected?.name ?? null) : null"
           :launching="launching"
           :last-seen="lastSeen"
+          :settings-active="view === 'settings'"
           @select="onSelect"
           @settings="view = 'settings'"
         />
@@ -509,7 +509,7 @@ function errorMessage(error: unknown): string {
 
           <div v-else class="home">
             <div class="home-mark rise">
-              <Icon class="home-icon" name="mark" :size="34" />
+              <span class="home-star" aria-hidden="true" />
               <h1>MeetStar Launcher</h1>
             </div>
           </div>

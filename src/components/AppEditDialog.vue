@@ -137,7 +137,7 @@ async function browseImage() {
         :aria-expanded="showMore"
         @click="showMore = !showMore"
       >
-        <Icon name="chevron" :size="12" />
+        <Icon name="chevron-right" :size="12" />
         <span>更多选项</span>
         <span v-if="!showMore" class="disclosure-note">启动参数、工作目录、图标</span>
       </button>
@@ -166,7 +166,7 @@ async function browseImage() {
           <div class="field-row">
             <span class="icon-preview">
               <img v-if="iconPreview" :src="iconPreview" alt="" />
-              <Icon v-else name="gamepad" :size="18" />
+              <Icon v-else name="device-gamepad-2" :size="18" />
             </span>
             <Input
               id="app-icon"

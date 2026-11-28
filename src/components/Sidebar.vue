@@ -10,6 +10,8 @@ const props = defineProps<{
   launching: string | null
   /** 应用名 → 最近一次启动时刻，用于行内的时间提示 */
   lastSeen: Record<string, number>
+  /** 设置视图处于激活态：侧栏里的设置行也会吃到滑动胶囊 */
+  settingsActive: boolean
 }>()
 
 const emit = defineEmits<{
@@ -113,7 +115,7 @@ onMounted(() => {
 })
 
 watch(
-  () => [props.selected, props.apps, size.collapsed, size.width] as const,
+  () => [props.selected, props.apps, props.settingsActive, size.collapsed, size.width] as const,
   () => {
     pillReady = false
     void nextTick(updatePill)
@@ -191,7 +193,7 @@ function select(name: string) {
       :aria-label="size.collapsed ? '展开侧边栏' : '折叠侧边栏'"
       @click="toggleCollapsed"
     >
-      <Icon name="chevron" :size="17" class="sb-chevron" />
+      <Icon name="layout-sidebar" :size="17" />
       <span v-if="!size.collapsed" class="sb-toggle-text">游戏库</span>
     </button>
 
@@ -230,20 +232,24 @@ function select(name: string) {
 
         <span v-if="launching === app.name" class="row-busy" aria-hidden="true" />
       </button>
-    </nav>
 
-    <!-- 底部：设置 -->
-    <div class="sb-foot">
+      <!-- 设置：与游戏同一列表的最后一行（ECL 同构），滑动胶囊同样覆盖 -->
       <button
         type="button"
-        class="icon-btn"
-        aria-label="设置"
+        class="game-row sb-settings"
+        role="option"
+        :aria-selected="settingsActive"
         :title="size.collapsed ? '设置' : undefined"
         @click="emit('settings')"
       >
-        <Icon name="sliders" :size="18" />
+        <span class="row-emblem">
+          <Icon name="settings" :size="16" />
+        </span>
+        <span v-if="!size.collapsed" class="row-body">
+          <span class="row-name">设置</span>
+        </span>
       </button>
-    </div>
+    </nav>
 
     <!-- 拖拽调宽手柄：贴在侧栏右缘；双击恢复默认宽度 -->
     <div
@@ -307,16 +313,6 @@ function select(name: string) {
   font-size: var(--fs-sm);
   font-weight: 600;
   letter-spacing: 0.02em;
-}
-
-.sb-chevron {
-  flex: none;
-  transform: rotate(180deg);
-  transition: transform var(--dur-fast) var(--ease);
-}
-
-.collapsed .sb-chevron {
-  transform: none;
 }
 
 .collapsed .sb-toggle {
@@ -410,6 +406,10 @@ function select(name: string) {
   color: var(--accent-text);
 }
 
+.sb-settings[aria-selected='true'] .row-emblem {
+  color: var(--accent-text);
+}
+
 .row-emblem {
   position: relative;
   width: 32px;
@@ -496,28 +496,13 @@ function select(name: string) {
   bottom: 6px;
 }
 
-/* 底部：设置。与列表之间用细线分开 */
-.sb-foot {
-  flex: none;
-  display: flex;
-  align-items: center;
-  padding: 8px 10px 10px;
-  border-top: 1px solid var(--line);
+/* 设置行：紧跟游戏列表之后，与游戏行之间留一点呼吸空隙 */
+.sb-settings {
+  margin-top: 6px;
 }
 
-.sb-foot .icon-btn {
-  width: 32px;
-  height: 32px;
-}
-
-.collapsed .sb-foot {
-  justify-content: center;
-  padding: 8px 0 10px;
-}
-
-.collapsed .sb-foot .icon-btn {
-  width: 44px;
-  height: 44px;
+.sb-settings .row-emblem {
+  color: var(--ink-2);
 }
 
 /* 右缘调宽手柄：常规时隐形，悬停与拖拽时显出细高亮条 */

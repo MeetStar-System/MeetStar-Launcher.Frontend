@@ -25,7 +25,7 @@ const emit = defineEmits<{ 'toggle-theme': [] }>()
         :aria-label="theme === 'light' ? '切换到深色' : '切换到浅色'"
         @click="emit('toggle-theme')"
       >
-        <Icon :name="theme === 'light' ? 'moon' : 'sun'" :size="13" />
+        <Icon :name="theme === 'light' ? 'moon-filled' : 'sun-filled'" :size="13" />
       </button>
     </Tooltip>
   </footer>
