@@ -23,8 +23,9 @@ async function onToggleMaximize() {
 <template>
   <header class="titlebar">
     <div class="brand">
-      <Icon class="brand-mark" name="mark" :size="17" />
+      <Icon class="brand-mark" name="mark" :size="16" />
       <span class="brand-name">MeetStar</span>
+      <span class="brand-tag">第三方启动器</span>
     </div>
 
     <div class="titlebar-right">
@@ -101,23 +102,6 @@ async function onToggleMaximize() {
 </template>
 
 <style scoped>
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.brand-mark {
-  color: var(--accent-text);
-}
-
-.brand-name {
-  font-family: var(--font-display);
-  font-size: 12.5px;
-  font-weight: 600;
-  letter-spacing: 0.1px;
-}
-
 .title-account {
   display: flex;
   align-items: center;

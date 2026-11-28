@@ -101,17 +101,17 @@ async function browseImage() {
 <template>
   <ModalDialog
     :open="visible"
-    :title="isNew ? '添加应用' : '编辑应用'"
+    :title="isNew ? '添加游戏' : '编辑游戏'"
     :width="460"
     @close="emit('update:visible', false)"
   >
     <div class="form" @keydown.enter="onEnter">
       <div class="field">
-        <label class="field-label" for="app-name">名称</label>
+        <label class="field-label" for="app-name">游戏名称</label>
         <Input
           id="app-name"
           v-model="form.name"
-          placeholder="应用显示名称"
+          placeholder="例如 Stellaris"
           :invalid="nameError !== ''"
           autofocus
         />
@@ -125,7 +125,7 @@ async function browseImage() {
             id="app-exe"
             v-model="form.executablePath"
             class="grow"
-            placeholder="选择或粘贴 exe 路径"
+            placeholder="选择或粘贴游戏的 exe 路径"
           />
           <Btn @click="browseExecutable">浏览</Btn>
         </div>
@@ -176,7 +176,7 @@ async function browseImage() {
             />
             <Btn @click="browseImage">浏览</Btn>
           </div>
-          <span class="field-hint">留空时用品名首字母。</span>
+          <span class="field-hint">留空时用名称首字。</span>
         </div>
       </template>
     </div>

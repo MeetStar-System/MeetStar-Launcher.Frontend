@@ -2,6 +2,13 @@
    设计令牌：全项目唯一的色值/尺寸来源。
    组件与页面只允许消费这里的变量，业务文件出现字面色值即为错误。
    亮色是默认形态（:root），深色通过 html[data-theme="dark"] 覆盖。
+
+   取法 Material 3 Expressive 的机制，不取它的皮肤：
+   - 弹簧动效 → --ease-spring / --dur-* 两档，位移带轻微过冲
+   - 色调表面 → --canvas / --pane / --face / --raised 四级，靠明度分层
+   - 形状过渡 → 状态变化时圆角微变，而不是缩放整块
+   - 强调字阶 → --fs-display 与 --fs-body 之间留出 2.2 倍落差
+   皮肤仍是本项目的：单强调色、零渐变、无彩色光晕。
    ───────────────────────────────────────────────────────────── */
 
 :root {
@@ -14,21 +21,20 @@
   --font-mono: 'Cascadia Mono', Consolas, 'Courier New', monospace;
 
   /* 尺寸：窗口骨架 */
-  --h-titlebar: 36px;
-  --h-rail: 64px;
-  --h-rail-item: 44px;
-  --h-statusbar: 30px;
+  --h-titlebar: 40px;
+  --h-statusbar: 28px;
   --h-control: 32px;
-  --h-control-lg: 36px;
-  --h-card: 82px;
+  --h-control-lg: 38px;
+  --h-row: 54px;
   --h-menu-item: 32px;
   --h-field: 48px;
   --w-drawer: 400px;
 
-  /* 圆角三档 */
+  /* 圆角：控件 8 / 面 12 / 浮层 16 / 徽标 13 */
   --r-control: 8px;
   --r-card: 10px;
   --r-panel: 14px;
+  --r-emblem: 13px;
 
   /* 间距六档 */
   --sp-1: 4px;
@@ -38,50 +44,68 @@
   --sp-5: 24px;
   --sp-6: 32px;
 
-  /* 字号四级（外加页面标题一档） */
-  --fs-meta: 11px;
-  --fs-sm: 12px;
+  /* 字号：micro 只用于大写标签，正文到标题留出明显落差 */
+  --fs-micro: 10px;
+  --fs-meta: 11.5px;
+  --fs-sm: 12.5px;
   --fs-body: 13.5px;
   --fs-title: 15px;
-  --fs-page: 20px;
+  --fs-h2: 18px;
+  --fs-display: 30px;
+  --tracking-label: 0.09em;
 
-  /* 动效三档：press 是按下反馈，fast 是状态切换，base 是层级切换 */
-  --dur-press: 70ms;
+  /* 动效：press 是按下反馈，fast 是状态切换，base 是层级切换 */
+  --dur-press: 80ms;
   --dur-fast: 110ms;
   --dur-base: 170ms;
+  --dur-enter: 210ms;
+  --stagger: 26ms;
   --ease: cubic-bezier(0.2, 0.8, 0.3, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  /* 入场：位移 + 淡入，间隔 28ms 递进（超过 8 项不再叠加延迟） */
-  --dur-enter: 200ms;
-  --stagger: 28ms;
+  /* 弹簧：终点回弹约 4%，用于选中指示条与分段控件滑块 */
+  --ease-spring: cubic-bezier(0.22, 1.18, 0.36, 1);
 
   /* 亮色（默认） */
-  --canvas: #e9edf3;
-  --canvas-2: #f4f6fa;
-  --face: rgba(255, 255, 255, 0.66);
-  --face-hover: rgba(255, 255, 255, 0.86);
-  --face-active: rgba(255, 255, 255, 1);
-  --face-sunken: rgba(16, 22, 32, 0.04);
-  --line: rgba(16, 22, 32, 0.1);
-  --line-strong: rgba(16, 22, 32, 0.2);
-  --line-top: rgba(255, 255, 255, 0.9);
-  --ink: #141a24;
-  --ink-2: #55606f;
-  --ink-3: #7d8797;
-  --accent: #bb8626;
-  /* 金色当文字用时对比不足（#bb8626 on 白 ≈ 3.5:1），文字另给一档更深的 */
-  --accent-text: #96681a;
-  --accent-soft: rgba(187, 134, 38, 0.14);
-  --accent-ink: #1c1404;
+  --canvas: #e3e7ee;
+  --canvas-2: #eef1f6;
+  --pane-solid: #f8fafd;
+  --pane-tint: rgba(252, 253, 255, 0.66);
+  --pane-strong-tint: rgba(252, 253, 255, 0.84);
+  /* 浮层（对话框 / 菜单 / 抽屉）比内容面更实：底下是内容而不是底图 */
+  --pop-tint: rgba(251, 252, 254, 0.9);
+  --noise-opacity: 0.05;
+
+  /* 底图网格：用 SVG 画 1px 线，不用 linear-gradient（项目禁用渐变语法）。
+     颜色写死在 URI 里，所以明暗各备一组 */
+  --grid-major: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cpath d='M0 .5H128M.5 0V128' fill='none' stroke='%23121821' stroke-opacity='.07'/%3E%3C/svg%3E");
+  --grid-minor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cpath d='M0 .5H32M.5 0V32' fill='none' stroke='%23121821' stroke-opacity='.04'/%3E%3C/svg%3E");
+  --grid-fine: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Cpath d='M0 .5H26M.5 0V26' fill='none' stroke='%23121821' stroke-opacity='.05'/%3E%3C/svg%3E");
+
+  --face: rgba(255, 255, 255, 0.55);
+  --face-hover: rgba(255, 255, 255, 0.82);
+  --face-active: rgba(255, 255, 255, 0.96);
+  --face-sunken: rgba(16, 24, 34, 0.045);
+  --line: rgba(16, 24, 34, 0.1);
+  --line-strong: rgba(16, 24, 34, 0.19);
+  --line-top: rgba(255, 255, 255, 0.85);
+
+  --ink: #121821;
+  --ink-2: #4d5764;
+  --ink-3: #78828f;
+  --accent: #a97c22;
+  /* 金色当文字用时对比不足（#a97c22 on 白 ≈ 3.7:1），文字另给一档更深的 */
+  --accent-text: #86600f;
+  --accent-soft: rgba(169, 124, 34, 0.13);
+  --accent-ink: #171004;
   --success: #1f8f55;
   --danger: #c33a2c;
+
   --shadow-card: 0 10px 26px -20px rgba(16, 22, 32, 0.5);
   --shadow-hover: 0 14px 30px -22px rgba(16, 22, 32, 0.42);
   --shadow-pop: 0 28px 60px -24px rgba(16, 22, 32, 0.4);
   --scrim: rgba(20, 26, 36, 0.36);
   --shadow-edge: -28px 0 64px -34px rgba(16, 22, 32, 0.34);
-  --raised: #ffffff;
-  --noise-opacity: 0.05;
+  --raised: #fbfcfe;
 
   /* 窗口按钮：跟随 Windows 的固定色，不参与明暗主题 */
   --win-close: #c42b1c;
@@ -91,61 +115,70 @@
 html[data-theme='dark'] {
   color-scheme: dark;
 
-  --canvas: #080a0e;
-  --canvas-2: #0c0f15;
-  --face: rgba(255, 255, 255, 0.07);
-  --face-hover: rgba(255, 255, 255, 0.105);
-  --face-active: rgba(255, 255, 255, 0.145);
+  --canvas: #0a0d12;
+  --canvas-2: #101419;
+  --pane-solid: #12171e;
+  --pane-tint: rgba(255, 255, 255, 0.055);
+  --pane-strong-tint: rgba(255, 255, 255, 0.075);
+  --pop-tint: rgba(26, 32, 41, 0.9);
+  --noise-opacity: 0.032;
+
+  --grid-major: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cpath d='M0 .5H128M.5 0V128' fill='none' stroke='%23ffffff' stroke-opacity='.06'/%3E%3C/svg%3E");
+  --grid-minor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cpath d='M0 .5H32M.5 0V32' fill='none' stroke='%23ffffff' stroke-opacity='.035'/%3E%3C/svg%3E");
+  --grid-fine: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Cpath d='M0 .5H26M.5 0V26' fill='none' stroke='%23ffffff' stroke-opacity='.04'/%3E%3C/svg%3E");
+
+  --face: rgba(255, 255, 255, 0.06);
+  --face-hover: rgba(255, 255, 255, 0.095);
+  --face-active: rgba(255, 255, 255, 0.135);
   --face-sunken: rgba(0, 0, 0, 0.22);
   --line: rgba(255, 255, 255, 0.075);
   --line-strong: rgba(255, 255, 255, 0.16);
-  --line-top: rgba(255, 255, 255, 0.09);
+  --line-top: rgba(255, 255, 255, 0.08);
+
   --ink: #e9edf4;
-  --ink-2: #98a3b4;
-  --ink-3: #66707f;
-  --accent: #e3b25e;
-  --accent-text: #e3b25e;
-  --accent-soft: rgba(227, 178, 94, 0.14);
-  --accent-ink: #171004;
+  --ink-2: #9aa4b3;
+  --ink-3: #6c7684;
+  --accent: #d3a558;
+  --accent-text: #d3a558;
+  --accent-soft: rgba(211, 165, 88, 0.14);
+  --accent-ink: #180f02;
   --success: #4ec98a;
   --danger: #e0574a;
+
   --shadow-card: 0 12px 32px -18px rgba(0, 0, 0, 0.9);
   --shadow-hover: 0 20px 44px -24px rgba(0, 0, 0, 0.9);
   --shadow-pop: 0 24px 64px -20px rgba(0, 0, 0, 0.85);
   --scrim: rgba(6, 8, 12, 0.5);
   --shadow-edge: -28px 0 64px -30px rgba(0, 0, 0, 0.8);
-  --raised: #1b222c;
-  --noise-opacity: 0.032;
+  --raised: #1a2029;
 }
 
 /* ─────────────────────────────────────────────────────────────
-   材质：只改表面处理，不改布局、不改文字色。
-   切换方式与 Qomicex 的 data-material 一致，组件不需要知道档位。
+   材质：只决定「面的不透明度 + 背景模糊强度」，不改布局、不改文字色。
+   切换方式与 Qomicex 的 data-material 一致，组件不需要知道档位；
+   三档共用同一个 --pane-fill，所以浮层、抽屉、菜单一起跟着变。
    ───────────────────────────────────────────────────────────── */
-html[data-material='acrylic'] .glass {
-  background-color: color-mix(in srgb, var(--raised) 64%, transparent);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  border: 1px solid var(--line);
-  box-shadow:
-    inset 0 1px 0 var(--line-top),
-    var(--shadow-card);
+:root,
+html[data-material='acrylic'] {
+  --pane-fill: var(--pane-tint);
+  --pane-fill-strong: var(--pane-strong-tint);
+  --pop-fill: var(--pop-tint);
+  --pane-blur: 20px;
+  --pane-sat: 150%;
 }
 
-html[data-material='frosted'] .glass {
-  background-color: color-mix(in srgb, var(--raised) 80%, transparent);
-  backdrop-filter: blur(30px) saturate(180%);
-  -webkit-backdrop-filter: blur(30px) saturate(180%);
-  border: 1px solid var(--line);
-  box-shadow:
-    inset 0 1px 0 var(--line-top),
-    var(--shadow-card);
+html[data-material='frosted'] {
+  --pane-fill: color-mix(in srgb, var(--pane-solid) 76%, var(--pane-tint));
+  --pane-fill-strong: color-mix(in srgb, var(--pane-solid) 88%, var(--pane-strong-tint));
+  --pop-fill: color-mix(in srgb, var(--raised) 88%, var(--pop-tint));
+  --pane-blur: 38px;
+  --pane-sat: 180%;
 }
 
-html[data-material='solid'] .glass {
-  background-color: var(--canvas-2);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-card);
+html[data-material='solid'] {
+  --pane-fill: var(--pane-solid);
+  --pane-fill-strong: var(--pane-solid);
+  --pop-fill: var(--raised);
+  --pane-blur: 0px;
+  --pane-sat: 100%;
 }

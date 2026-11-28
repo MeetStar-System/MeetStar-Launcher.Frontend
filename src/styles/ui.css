@@ -22,6 +22,7 @@
     background var(--dur-fast) var(--ease),
     border-color var(--dur-fast) var(--ease),
     color var(--dur-fast) var(--ease),
+    border-radius var(--dur-press) var(--ease),
     transform var(--dur-press) var(--ease);
 }
 
@@ -30,9 +31,11 @@
   border-color: var(--line-strong);
 }
 
-/* 按下是「压下去」而不是「挪一下」：位移会带来 1px 抖动，缩放只影响自身 */
+/* 按下是「压下去」而不是「挪一下」：位移会带来 1px 抖动，缩放只影响自身。
+   圆角同时从 8 收到 6，替代整块放大——形状过渡比缩放更像实体按键 */
 .btn:active {
-  transform: scale(0.97);
+  transform: scale(0.985);
+  border-radius: 6px;
   background: var(--face-active);
 }
 
@@ -50,6 +53,10 @@
 .btn-primary:hover {
   background: color-mix(in srgb, var(--accent) 88%, #fff);
   border-color: var(--accent);
+}
+
+.btn-primary:active {
+  background: color-mix(in srgb, var(--accent) 86%, #000);
 }
 
 .btn-ghost {
@@ -245,8 +252,9 @@
   flex-direction: column;
   border-radius: var(--r-panel);
   border: 1px solid var(--line-strong);
-  background-color: color-mix(in srgb, var(--raised) 94%, transparent);
-  backdrop-filter: blur(24px) saturate(130%);
+  background-color: var(--pop-fill);
+  backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+  -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
   box-shadow:
     inset 0 1px 0 var(--line-top),
     var(--shadow-pop);
@@ -311,8 +319,9 @@
   display: flex;
   flex-direction: column;
   border-left: 1px solid var(--line-strong);
-  background-color: color-mix(in srgb, var(--raised) 96%, transparent);
-  backdrop-filter: blur(28px) saturate(130%);
+  background-color: var(--pop-fill);
+  backdrop-filter: blur(calc(var(--pane-blur) + 6px)) saturate(var(--pane-sat));
+  -webkit-backdrop-filter: blur(calc(var(--pane-blur) + 6px)) saturate(var(--pane-sat));
   box-shadow: var(--shadow-edge);
   animation: drawer-in var(--dur-base) var(--ease-out);
 }
@@ -362,8 +371,9 @@
   padding: 5px;
   border-radius: var(--r-control);
   border: 1px solid var(--line-strong);
-  background-color: color-mix(in srgb, var(--raised) 94%, transparent);
-  backdrop-filter: blur(24px) saturate(130%);
+  background-color: var(--pop-fill);
+  backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+  -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
   box-shadow:
     inset 0 1px 0 var(--line-top),
     0 4px 10px -6px rgba(0, 0, 0, 0.22),
@@ -452,8 +462,9 @@
   padding: 9px 10px 9px 14px;
   border-radius: 999px;
   border: 1px solid var(--line-strong);
-  background-color: color-mix(in srgb, var(--raised) 92%, transparent);
-  backdrop-filter: blur(24px) saturate(130%);
+  background-color: var(--pop-fill);
+  backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+  -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
   box-shadow: var(--shadow-pop);
   color: var(--ink);
   font-size: var(--fs-sm);
@@ -580,4 +591,55 @@
   from {
     opacity: 0;
   }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   分段控件：M3E 的 button group 只取「一条轨道 + 一块滑块」，
+   滑块位置由 --seg-index 决定，动效走弹簧曲线，不重排布局。
+   ───────────────────────────────────────────────────────────── */
+.segmented {
+  position: relative;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding: 2px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--face-sunken);
+}
+
+.segmented-thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: calc((100% - 4px) / var(--seg-count, 2));
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--face-active);
+  box-shadow: 0 1px 2px -1px color-mix(in srgb, var(--ink) 45%, transparent);
+  transform: translateX(calc(100% * var(--seg-index, 0)));
+  transition: transform var(--dur-base) var(--ease-spring);
+  pointer-events: none;
+}
+
+.segmented button {
+  position: relative;
+  z-index: 1;
+  height: 26px;
+  padding: 0 12px;
+  border-radius: 7px;
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  transition: color var(--dur-fast) var(--ease);
+}
+
+.segmented button:hover {
+  color: var(--ink);
+}
+
+.segmented button[aria-checked='true'] {
+  color: var(--ink);
+  font-weight: 600;
 }

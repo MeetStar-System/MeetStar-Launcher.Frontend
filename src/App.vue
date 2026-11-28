@@ -1,78 +1,131 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { NConfigProvider } from 'naive-ui'
+import { createThemeOverrides } from './theme'
 import TitleBar from './components/TitleBar.vue'
-import AppRail from './components/AppRail.vue'
-import AppCard from './components/AppCard.vue'
+import Sidebar from './components/Sidebar.vue'
+import GameDetail from './components/GameDetail.vue'
+import SettingsView from './components/SettingsView.vue'
+import AccountView from './components/AccountView.vue'
 import StatusBar from './components/StatusBar.vue'
 import AppEditDialog from './components/AppEditDialog.vue'
-import AccountPanel from './components/AccountPanel.vue'
 import Btn from './components/ui/Btn.vue'
 import Icon from './components/ui/Icon.vue'
 import Menu from './components/ui/Menu.vue'
 import ModalDialog from './components/ui/ModalDialog.vue'
 import ToastHost from './components/ui/ToastHost.vue'
-import Tooltip from './components/ui/Tooltip.vue'
 import { notify } from './components/ui/toast'
 import type { MenuItem } from './components/ui/menu'
-import { loadApps, saveApps, launchApp, openConfigFolder, isDesktop, IpcError } from './api/bridge'
 import {
-  getAccountProfile,
+  loadApps,
+  saveApps,
+  launchApp,
+  openConfigFolder,
+  getConfigPath,
+  isDesktop,
+  IpcError,
+} from './api/bridge'
+import {
+  restoreAccount,
   getAccountState,
   isAccountUnavailable,
-  restoreAccount,
   type AccountState,
 } from './api/account'
+import { readAccountCache } from './api/accountCache'
 import { isModuleAvailable, MODULE_ACCOUNTS } from './api/modules'
 import type { LauncherApp } from './types'
 
+type LaunchEvent = { name: string; at: number }
+type View = 'library' | 'settings' | 'account'
+
 const apps = ref<LauncherApp[]>([])
 const desktop = isDesktop()
+const view = ref<View>('library')
+const selectedName = ref<string | null>(null)
+const query = ref('')
+
 const dialogVisible = ref(false)
 const editing = ref<LauncherApp | null>(null)
 const pendingDelete = ref<LauncherApp | null>(null)
+const menu = ref<{ x: number; y: number; app: LauncherApp } | null>(null)
 
-const accountOpen = ref(false)
 const account = ref<AccountState | null>(null)
 const accountLabel = ref('登录账户')
 const accountAvailable = ref(true)
 
-const query = ref('')
-const searchEl = ref<HTMLInputElement | null>(null)
-const menu = ref<{ x: number; y: number; app: LauncherApp } | null>(null)
+const configPath = ref('')
 
-/** 正在启动的应用名：卡片据此显示转圈并忽略重复点击 */
+/** 正在启动的游戏名：侧栏行与详情按钮据此进入忙碌态，并忽略重复点击 */
 const launching = ref<string | null>(null)
 
-/** 上次启动记录：宿主没有"运行状态"通道，前端自己记一份，仅用于 hero */
-const LAST_LAUNCH_KEY = 'meetstar.last'
-const lastLaunch = ref<{ name: string; at: number } | null>(readLastLaunch())
+const sidebar = ref<InstanceType<typeof Sidebar> | null>(null)
+
+/* ── 启动记录：宿主没有运行状态通道，前端自己记一份启动时刻 ── */
+const LAUNCH_KEY = 'meetstar.launches'
+const LEGACY_KEY = 'meetstar.last'
+const MAX_EVENTS = 40
+
+const launches = ref<LaunchEvent[]>(readLaunches())
 
 const THEME_KEY = 'meetstar.theme'
-const theme = ref<'light' | 'dark'>(
-  document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
-)
+const MATERIAL_KEY = 'meetstar.material'
+type Theme = 'light' | 'dark'
+type Material = 'acrylic' | 'frosted' | 'solid'
+
+const theme = ref<Theme>(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
+const material = ref<Material>(readMaterial())
+
+/** naive-ui 的颜色要在 JS 里解析，所以按明暗各给一份具体色值 */
+const nOverrides = computed(() => createThemeOverrides(theme.value))
 
 const takenNames = computed(() => apps.value.map((item) => item.name))
-/** 未登录时不显示 "登录账户" 的首字，改用中性的用户图标 */
+/** 未登录时不显示首字，改用中性的用户图标 */
 const accountInitial = computed(() =>
   account.value?.signedIn ? accountLabel.value.trim().charAt(0).toUpperCase() : '',
 )
+
 const filtered = computed(() => {
   const keyword = query.value.trim().toLowerCase()
   if (!keyword) return apps.value
   return apps.value.filter((item) => item.name.toLowerCase().includes(keyword))
 })
-const showSearch = computed(() => apps.value.length > 8)
 
-const heroApp = computed(() => {
-  if (!lastLaunch.value || query.value.trim() !== '') return null
-  return apps.value.find((item) => item.name === lastLaunch.value?.name) ?? null
+/** 选中项跟随过滤结果：搜索时详情页显示第一条命中，而不是一条都不显示 */
+const selected = computed(
+  () =>
+    filtered.value.find((item) => item.name === selectedName.value) ?? filtered.value[0] ?? null,
+)
+
+const lastSeen = computed(() => {
+  const map: Record<string, number> = {}
+  for (const event of launches.value) {
+    if (!(event.name in map)) map[event.name] = event.at
+  }
+  return map
 })
-const heroInitial = computed(() => heroApp.value?.name.trim().charAt(0).toUpperCase() || '')
-const heroRelative = computed(() => relativeTime(lastLaunch.value?.at ?? 0))
+
+const selectedHistory = computed(() => {
+  const name = selected.value?.name
+  if (!name) return []
+  return launches.value.filter((event) => event.name === name).map((event) => event.at)
+})
+
+const recentOthers = computed(() => {
+  const seen = new Set<string>()
+  const list: { app: LauncherApp; at: number }[] = []
+  for (const event of launches.value) {
+    if (event.name === selected.value?.name || seen.has(event.name)) continue
+    const app = apps.value.find((item) => item.name === event.name)
+    if (!app) continue
+    seen.add(event.name)
+    list.push({ app, at: event.at })
+    if (list.length === 4) break
+  }
+  return list
+})
 
 const menuItems: MenuItem[] = [
-  { id: 'launch', label: '启动', icon: 'play' },
+  { id: 'launch', label: '开始游戏', icon: 'play' },
   { id: 'edit', label: '编辑', icon: 'edit' },
   { id: 'delete', label: '从列表移除', icon: 'trash', danger: true, separatorBefore: true },
 ]
@@ -87,6 +140,21 @@ onMounted(async () => {
     notify(errorMessage(error), { dismissible: true })
   }
 
+  if (!selectedName.value) {
+    const remembered = launches.value.find((event) =>
+      apps.value.some((item) => item.name === event.name),
+    )
+    selectedName.value = remembered?.name ?? apps.value[0]?.name ?? null
+  }
+
+  if (desktop) {
+    try {
+      configPath.value = await getConfigPath()
+    } catch {
+      // 路径只用于设置页展示，读不到不影响启动
+    }
+  }
+
   await initializeAccount()
 })
 
@@ -94,64 +162,131 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onGlobalKey)
 })
 
-/** Ctrl+K 聚焦搜索；Esc 清空关键字。都是启动器里最常用的两个键 */
+/**
+ * 全局键：都只在「没有浮层、焦点不在输入框」时生效，
+ * 避免和对话框的 Esc、列表的上下键抢同一批按键。
+ */
 function onGlobalKey(event: KeyboardEvent) {
-  if (event.key === 'Escape' && query.value) {
-    query.value = ''
+  if (event.key === 'Escape') {
+    if (menu.value || dialogVisible.value || pendingDelete.value) return
+    if (query.value) {
+      query.value = ''
+      return
+    }
+    if (view.value !== 'library') view.value = 'library'
     return
   }
+
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault()
-    focusSearch()
+    sidebar.value?.focusSearch()
+    return
+  }
+
+  if (dialogVisible.value || pendingDelete.value || menu.value) return
+
+  const focusIdle = document.activeElement === null || document.activeElement === document.body
+  if (!focusIdle) return
+
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault()
+    stepSelection(event.key === 'ArrowDown' ? 1 : -1)
+    return
+  }
+
+  if (event.key === 'Enter' && selected.value) {
+    event.preventDefault()
+    void onLaunch(selected.value)
+    return
+  }
+
+  if (event.key === 'F2' && selected.value) {
+    event.preventDefault()
+    openEdit(selected.value)
   }
 }
 
-function focusSearch() {
-  searchEl.value?.focus()
-  searchEl.value?.select()
+/** 焦点在页面空白处时，上下键直接换游戏 */
+function stepSelection(step: number) {
+  if (!filtered.value.length) return
+  const index = filtered.value.findIndex((item) => item.name === selected.value?.name)
+  const next = Math.min(filtered.value.length - 1, Math.max(0, index + step))
+  onSelect(filtered.value[next].name)
+}
+
+function onSelect(name: string) {
+  selectedName.value = name
+  view.value = 'library'
+}
+
+function launchSelected() {
+  const app = selected.value
+  if (app) void onLaunch(app)
+}
+
+function editSelected() {
+  const app = selected.value
+  if (app) openEdit(app)
+}
+
+function onDetailMenu(x: number, y: number) {
+  const app = selected.value
+  if (app) openMenu(app, x, y)
 }
 
 /**
  * 启动时先确认账户模块是否随包分发，再尝试静默续期（记住登录）。
+ * 标题栏文案只吃本地缓存，不为这一行字打网络请求。
  * 账户模块缺席或网络失败都不应影响主界面加载。
  */
 async function initializeAccount() {
+  const cache = readAccountCache()
+  if (cache?.signedIn) {
+    account.value = {
+      signedIn: true,
+      userId: cache.profile?.userId ?? null,
+      trustLevel: null,
+      expiresAt: null,
+      provider: null,
+      remembered: true,
+      rememberedEmail: cache.rememberedEmail,
+    }
+    accountLabel.value =
+      cache.profile?.displayName || cache.profile?.email || cache.rememberedEmail || '已登录'
+  }
+
   if (!(await isModuleAvailable(MODULE_ACCOUNTS))) {
-    accountAvailable.value = false
-    accountLabel.value = '账户不可用'
+    if (!cache?.signedIn) {
+      accountAvailable.value = false
+      accountLabel.value = '账户不可用'
+    }
     return
   }
 
   try {
     account.value = (await restoreAccount()) ?? (await getAccountState())
+    // 宿主说没登录就以宿主为准，别让缓存摆出一个假头像
+    if (!account.value?.signedIn) accountLabel.value = '登录账户'
   } catch (error) {
     if (isAccountUnavailable(error)) {
       accountAvailable.value = false
-      accountLabel.value = '账户不可用'
+      if (!cache?.signedIn) accountLabel.value = '账户不可用'
       return
     }
     console.warn('恢复登录状态失败', error)
   }
-  await refreshAccountLabel()
 }
 
-async function refreshAccountLabel() {
-  if (!account.value?.signedIn) {
+/** 账户页做过的任何变更都会广播回来，标题栏文案直接吃缓存，不再单独请求 */
+function onAccountChanged(state: AccountState | null) {
+  account.value = state
+  if (!state?.signedIn) {
     accountLabel.value = '登录账户'
     return
   }
-
-  try {
-    const profile = await getAccountProfile()
-    accountLabel.value = profile.displayName || profile.email || '已登录'
-  } catch {
-    accountLabel.value = '已登录'
-  }
-}
-
-function onAccountChanged(state: AccountState | null) {
-  account.value = state
-  void refreshAccountLabel()
+  const cache = readAccountCache()
+  accountLabel.value =
+    cache?.profile?.displayName || cache?.profile?.email || state.rememberedEmail || '已登录'
 }
 
 function openAdd() {
@@ -165,8 +300,8 @@ function openEdit(app: LauncherApp) {
 }
 
 async function onSave(app: LauncherApp) {
-  const editTarget = editing.value
-  const index = editTarget ? apps.value.findIndex((item) => item.name === editTarget.name) : -1
+  const target = editing.value
+  const index = target ? apps.value.findIndex((item) => item.name === target.name) : -1
   if (index >= 0) {
     apps.value[index] = app
   } else {
@@ -175,6 +310,8 @@ async function onSave(app: LauncherApp) {
 
   try {
     await saveApps(apps.value)
+    selectedName.value = app.name
+    view.value = 'library'
     dialogVisible.value = false
     notify('已保存')
   } catch (error) {
@@ -192,6 +329,8 @@ async function confirmDelete() {
   if (!target) return
 
   apps.value = apps.value.filter((item) => item.name !== target.name)
+  if (selectedName.value === target.name) selectedName.value = null
+
   try {
     await saveApps(apps.value)
     dialogVisible.value = false
@@ -201,7 +340,7 @@ async function confirmDelete() {
   }
 }
 
-/** 启动再快也让转圈留够时间，否则用户看不到任何反馈 */
+/** 启动再快也让忙碌态留够时间，否则用户看不到任何反馈 */
 const MIN_LAUNCH_FEEDBACK = 420
 
 async function onLaunch(app: LauncherApp) {
@@ -211,8 +350,7 @@ async function onLaunch(app: LauncherApp) {
   const startedAt = Date.now()
   try {
     await launchApp(app.name)
-    lastLaunch.value = { name: app.name, at: Date.now() }
-    writeLastLaunch(lastLaunch.value)
+    recordLaunch(app.name)
 
     const elapsed = Date.now() - startedAt
     if (elapsed < MIN_LAUNCH_FEEDBACK) {
@@ -239,54 +377,72 @@ function onMenuSelect(id: string) {
   else if (id === 'delete') requestDelete(target.name)
 }
 
-function toggleTheme() {
-  theme.value = theme.value === 'light' ? 'dark' : 'light'
-  document.documentElement.dataset.theme = theme.value
+function setTheme(value: Theme) {
+  theme.value = value
+  document.documentElement.dataset.theme = value
   try {
-    localStorage.setItem(THEME_KEY, theme.value)
+    localStorage.setItem(THEME_KEY, value)
   } catch {
-    // 存不下就只影响下次启动的默认值，不影响当前切换
+    // 存不下只影响下次启动的默认值，不影响当前切换
   }
 }
 
-function readLastLaunch(): { name: string; at: number } | null {
+function setMaterial(value: Material) {
+  material.value = value
+  document.documentElement.dataset.material = value
   try {
-    const raw = localStorage.getItem(LAST_LAUNCH_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as { name?: unknown; at?: unknown }
-    if (typeof parsed.name === 'string' && typeof parsed.at === 'number') {
-      return { name: parsed.name, at: parsed.at }
+    localStorage.setItem(MATERIAL_KEY, value)
+  } catch {
+    // 同上
+  }
+}
+
+function readMaterial(): Material {
+  const value = document.documentElement.dataset.material
+  return value === 'frosted' || value === 'solid' ? value : 'acrylic'
+}
+
+function readLaunches(): LaunchEvent[] {
+  try {
+    const raw = localStorage.getItem(LAUNCH_KEY)
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw)
+      if (Array.isArray(parsed)) {
+        return parsed.filter(isLaunchEvent).slice(0, MAX_EVENTS)
+      }
+    }
+    // 旧版本只记一条「上次启动」，升级后并入，避免详情页从零开始
+    const legacy = localStorage.getItem(LEGACY_KEY)
+    if (legacy) {
+      const parsed: unknown = JSON.parse(legacy)
+      if (isLaunchEvent(parsed)) return [parsed]
     }
   } catch {
-    // 记录损坏就当作没有，hero 自然不显示
+    // 记录损坏就当作没有，页面自然显示「尚未启动」
   }
-  return null
+  return []
 }
 
-function writeLastLaunch(value: { name: string; at: number }) {
+function isLaunchEvent(value: unknown): value is LaunchEvent {
+  if (typeof value !== 'object' || value === null) return false
+  const event = value as { name?: unknown; at?: unknown }
+  return typeof event.name === 'string' && typeof event.at === 'number' && event.at > 0
+}
+
+function recordLaunch(name: string) {
+  const next: LaunchEvent[] = [{ name, at: Date.now() }, ...launches.value].slice(0, MAX_EVENTS)
+  launches.value = next
   try {
-    localStorage.setItem(LAST_LAUNCH_KEY, JSON.stringify(value))
+    localStorage.setItem(LAUNCH_KEY, JSON.stringify(next))
   } catch {
-    // 同上，只影响 hero
+    // 只影响记录，不影响启动本身
   }
-}
-
-function relativeTime(at: number) {
-  const minutes = Math.round((Date.now() - at) / 60000)
-  if (minutes < 1) return '刚刚'
-  if (minutes < 60) return `${minutes} 分钟前`
-  const hours = Math.round(minutes / 60)
-  if (hours < 24) return `${hours} 小时前`
-  const days = Math.round(hours / 24)
-  if (days === 1) return '昨天'
-  if (days < 30) return `${days} 天前`
-  return new Date(at).toLocaleDateString('zh-CN')
 }
 
 function errorMessage(error: unknown): string {
   if (error instanceof IpcError) {
     return error.code === 'EXECUTABLE_NOT_FOUND'
-      ? '可执行文件不存在，请检查应用配置'
+      ? '可执行文件不存在，请检查游戏配置'
       : error.message
   }
   return '操作失败'
@@ -294,183 +450,129 @@ function errorMessage(error: unknown): string {
 </script>
 
 <template>
-  <div class="window">
-    <div class="backdrop" />
+  <NConfigProvider abstract :theme-overrides="nOverrides">
+    <div class="window">
+      <div class="backdrop" />
 
-    <TitleBar
-      :account-label="accountLabel"
-      :account-available="accountAvailable"
-      :account-initial="accountInitial"
-      :account-active="accountOpen"
-      @account="accountOpen = true"
-    />
-
-    <div class="body">
-      <AppRail
-        :account-active="accountOpen"
-        :config-disabled="!desktop"
-        @apps="accountOpen = false"
-        @account="accountOpen = true"
-        @config="openConfigFolder()"
+      <TitleBar
+        :account-label="accountLabel"
+        :account-available="accountAvailable"
+        :account-initial="accountInitial"
+        :account-active="view === 'account'"
+        @account="view = 'account'"
       />
 
-      <main class="content">
-        <div class="page-head">
-          <h1>我的应用</h1>
-          <span v-if="apps.length" class="count">{{ apps.length }} 个</span>
+      <div class="body">
+        <Sidebar
+          ref="sidebar"
+          :apps="filtered"
+          :total="apps.length"
+          :selected="view === 'library' ? (selected?.name ?? null) : null"
+          :query="query"
+          :launching="launching"
+          :last-seen="lastSeen"
+          @update:query="query = $event"
+          @select="onSelect"
+          @add="openAdd"
+          @settings="view = 'settings'"
+        />
 
-          <div class="page-tools">
-            <label v-if="showSearch" class="search">
-              <Icon name="search" :size="14" />
-              <input
-                ref="searchEl"
-                v-model="query"
-                type="search"
-                placeholder="搜索应用"
-                aria-label="搜索应用"
-              />
-              <button
-                v-if="query"
-                type="button"
-                class="icon-btn search-clear"
-                aria-label="清空搜索"
-                @click.prevent="query = ''"
-              >
-                <Icon name="close" :size="11" />
-              </button>
-              <span v-else class="kbd">Ctrl K</span>
-            </label>
-
-            <!-- 列表非空时「添加」不是主操作：页面只留 hero 的启动一个强焦点 -->
-            <Btn v-if="apps.length" @click="openAdd">
-              <Icon name="plus" :size="13" />
-              添加应用
-            </Btn>
-          </div>
-        </div>
-
-        <section
-          v-if="heroApp"
-          class="hero glass rise"
-          @contextmenu.prevent="openMenu(heroApp, $event.clientX, $event.clientY)"
-        >
-          <span class="hero-icon">
-            <img v-if="heroApp.iconPath" :src="heroApp.iconPath" alt="" />
-            <template v-else>{{ heroInitial }}</template>
-          </span>
-
-          <div class="hero-body">
-            <div class="hero-kicker">
-              <Icon name="play" :size="10" />
-              继续游戏
-            </div>
-            <div class="hero-title">{{ heroApp.name }}</div>
-            <div class="hero-meta">
-              <span>上次启动</span>
-              <span class="dot" />
-              <span>{{ heroRelative }}</span>
-            </div>
-          </div>
-
-          <div class="hero-actions">
-            <Btn
-              variant="primary"
-              size="lg"
-              :disabled="launching !== null"
-              @click="onLaunch(heroApp)"
-            >
-              <Icon name="play" :size="11" />
-              启动
-            </Btn>
-            <Tooltip content="编辑" side="bottom">
-              <button type="button" class="icon-btn" aria-label="编辑" @click="openEdit(heroApp)">
-                <Icon name="edit" :size="15" />
-              </button>
-            </Tooltip>
-          </div>
-        </section>
-
-        <div v-if="filtered.length" class="grid stagger">
-          <AppCard
-            v-for="app in filtered"
-            :key="app.name"
-            :app="app"
-            :busy="launching === app.name"
-            @launch="onLaunch(app)"
-            @edit="openEdit(app)"
-            @menu="(x, y) => openMenu(app, x, y)"
+        <main class="main">
+          <SettingsView
+            v-if="view === 'settings'"
+            :theme="theme"
+            :material="material"
+            :config-path="configPath"
+            :desktop="desktop"
+            @update:theme="setTheme"
+            @update:material="setMaterial"
+            @open-folder="openConfigFolder()"
           />
 
-          <button v-if="!query" type="button" class="add-tile" @click="openAdd">
-            <span class="add-tile-icon"><Icon name="plus" :size="16" /></span>
-            <span class="add-tile-text">添加应用</span>
-          </button>
-        </div>
+          <AccountView v-else-if="view === 'account'" @changed="onAccountChanged" />
 
-        <div v-else-if="query" class="no-result">没有匹配「{{ query }}」的应用</div>
+          <GameDetail
+            v-else-if="selected"
+            :key="selected.name"
+            :app="selected"
+            :launching="launching"
+            :history="selectedHistory"
+            :recent="recentOthers"
+            @launch="launchSelected"
+            @edit="editSelected"
+            @menu="onDetailMenu"
+            @select="onSelect"
+          />
 
-        <div v-else class="empty glass">
-          <Icon class="empty-icon" name="inbox" :size="36" />
-          <h2>还没有添加应用</h2>
-          <p>选择一个 exe 加入启动器，图标和启动参数都可以自己指定。</p>
+          <div v-else-if="query" class="no-result">没有匹配「{{ query }}」的游戏</div>
 
-          <div class="empty-actions">
-            <Btn variant="primary" size="lg" @click="openAdd">
-              <Icon name="plus" :size="13" />
-              添加应用
-            </Btn>
-            <Btn size="lg" :disabled="!desktop" @click="openConfigFolder">
-              <Icon name="folder" :size="14" />
-              打开配置目录
-            </Btn>
+          <div v-else class="empty pane rise">
+            <Icon class="empty-icon" name="inbox" :size="34" />
+            <h2>库里还没有游戏</h2>
+            <p>
+              添加一款已安装的游戏：选择它的可执行文件，确认名称与图标，之后点「开始游戏」即可启动。
+            </p>
+
+            <div class="empty-actions">
+              <Btn variant="primary" size="lg" @click="openAdd">
+                <Icon name="plus" :size="13" />
+                添加游戏
+              </Btn>
+              <Btn size="lg" :disabled="!desktop" @click="openConfigFolder()">
+                <Icon name="folder" :size="14" />
+                打开配置目录
+              </Btn>
+            </div>
+
+            <div class="empty-steps">
+              <span class="step"><b>1</b>选择 exe</span>
+              <span class="step"><b>2</b>确认名称与图标</span>
+              <span class="step"><b>3</b>点「开始游戏」</span>
+            </div>
           </div>
+        </main>
+      </div>
 
-          <div class="empty-steps">
-            <span class="step"><b>1</b>选择 exe</span>
-            <span class="step"><b>2</b>确认名称与图标</span>
-            <span class="step"><b>3</b>点击卡片启动</span>
-          </div>
-        </div>
-      </main>
+      <StatusBar
+        :count="apps.length"
+        :theme="theme"
+        @toggle-theme="setTheme(theme === 'light' ? 'dark' : 'light')"
+      />
+
+      <AppEditDialog
+        v-model:visible="dialogVisible"
+        :app="editing"
+        :taken-names="takenNames"
+        @save="onSave"
+        @delete="requestDelete"
+      />
+
+      <ModalDialog
+        :open="pendingDelete !== null"
+        title="移除游戏"
+        :width="380"
+        @close="pendingDelete = null"
+      >
+        <p style="font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.7">
+          将从库中移除「{{ pendingDelete?.name }}」，不会删除磁盘上的游戏文件。
+        </p>
+        <template #footer>
+          <span class="spacer" />
+          <Btn @click="pendingDelete = null">取消</Btn>
+          <Btn variant="danger" @click="confirmDelete">移除</Btn>
+        </template>
+      </ModalDialog>
+
+      <Menu
+        v-if="menu"
+        :x="menu.x"
+        :y="menu.y"
+        :items="menuItems"
+        @select="onMenuSelect"
+        @close="menu = null"
+      />
+
+      <ToastHost />
     </div>
-
-    <StatusBar :count="apps.length" :theme="theme" @toggle-theme="toggleTheme" />
-
-    <AccountPanel v-model:visible="accountOpen" @changed="onAccountChanged" />
-
-    <AppEditDialog
-      v-model:visible="dialogVisible"
-      :app="editing"
-      :taken-names="takenNames"
-      @save="onSave"
-      @delete="requestDelete"
-    />
-
-    <ModalDialog
-      :open="pendingDelete !== null"
-      title="移除应用"
-      :width="380"
-      @close="pendingDelete = null"
-    >
-      <p style="font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.7">
-        将从启动器移除「{{ pendingDelete?.name }}」，不会删除磁盘上的文件。
-      </p>
-      <template #footer>
-        <span class="spacer" />
-        <Btn @click="pendingDelete = null">取消</Btn>
-        <Btn variant="danger" @click="confirmDelete">移除</Btn>
-      </template>
-    </ModalDialog>
-
-    <Menu
-      v-if="menu"
-      :x="menu.x"
-      :y="menu.y"
-      :items="menuItems"
-      @select="onMenuSelect"
-      @close="menu = null"
-    />
-
-    <ToastHost />
-  </div>
+  </NConfigProvider>
 </template>

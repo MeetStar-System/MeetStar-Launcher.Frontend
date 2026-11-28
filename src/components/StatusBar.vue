@@ -8,13 +8,15 @@ const emit = defineEmits<{ 'toggle-theme': [] }>()
 
 <template>
   <footer class="statusbar">
-    <span>{{ count }} 个应用</span>
+    <span>{{ count }} 个游戏</span>
     <template v-if="count">
       <span class="dot" />
       <span>右键编辑</span>
     </template>
 
     <span class="spacer" />
+
+    <span class="statusbar-hint"><kbd class="kbd">Ctrl K</kbd> 搜索</span>
 
     <Tooltip :content="theme === 'light' ? '深色外观' : '浅色外观'" side="top">
       <button
