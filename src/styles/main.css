@@ -231,8 +231,8 @@ svg {
   align-items: center;
   gap: var(--sp-3);
   padding-left: 14px;
-  border-bottom: 1px solid var(--line);
-  background-color: color-mix(in srgb, var(--pane-fill) 78%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  background-color: color-mix(in srgb, var(--pane-fill) 46%, transparent);
   backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
   -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
   user-select: none;
@@ -377,18 +377,18 @@ svg {
 
 .row-emblem {
   position: relative;
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
   flex: none;
   display: grid;
   place-items: center;
   overflow: hidden;
-  border-radius: 9px;
+  border-radius: 10px;
   border: 1px solid var(--line);
   background: var(--face-sunken);
   color: var(--ink-2);
   font-family: var(--font-display);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   letter-spacing: -0.3px;
   /* 形状过渡：选中时圆角收一档，替代放大整块 */
@@ -451,13 +451,6 @@ svg {
 /* 扫描中的雷达图标（设置页 / 主页共用） */
 .icon-spin {
   animation: spin 900ms linear infinite;
-}
-
-.sb-empty {
-  padding: 10px 8px;
-  font-size: var(--fs-meta);
-  color: var(--ink-3);
-  line-height: 1.6;
 }
 
 /* ─────────────────────────────────────────────────────────────

@@ -38,7 +38,6 @@ import {
   type AccountCache,
 } from '../api/accountCache'
 import { isModuleAvailable, MODULE_ACCOUNTS } from '../api/modules'
-import { relativeTime } from '../format'
 import Icon from './ui/Icon.vue'
 import { notify } from './ui/toast'
 
@@ -536,21 +535,9 @@ function accountErrorMessage(error: unknown): string {
     <aside ref="panelEl" class="drawer" role="dialog" aria-label="账户" tabindex="-1">
       <header class="drawer-head">
         <h2 class="drawer-title">账户</h2>
-        <span class="drawer-tools">
-          <NTag v-if="cachedAt" size="small" round>缓存于 {{ relativeTime(cachedAt) }}</NTag>
-          <NButton
-            v-if="cachedAt"
-            quaternary
-            size="tiny"
-            :disabled="busy"
-            @click="refresh({ silent: false })"
-          >
-            刷新
-          </NButton>
-          <button type="button" class="icon-btn" aria-label="关闭" @click="requestClose">
-            <Icon name="close" :size="15" />
-          </button>
-        </span>
+        <button type="button" class="icon-btn" aria-label="关闭" @click="requestClose">
+          <Icon name="close" :size="15" />
+        </button>
       </header>
 
       <div v-if="!ready && !unavailable" class="account-loading">
@@ -807,9 +794,9 @@ function accountErrorMessage(error: unknown): string {
 
 <style scoped>
 .drawer-root {
-  /* 覆盖标题栏以下整层；关闭时整体不可交互 */
+  /* 覆盖整窗（含标题栏）：遮罩统一压暗，避免抽屉与顶部栏两种色调拼接 */
   position: fixed;
-  inset: var(--h-titlebar) 0 0 0;
+  inset: 0;
   z-index: 60;
   pointer-events: none;
 }
@@ -865,19 +852,16 @@ function accountErrorMessage(error: unknown): string {
   margin-bottom: var(--sp-4);
 }
 
+.drawer-head .icon-btn {
+  margin-left: auto;
+}
+
 .drawer-title {
   font-family: var(--font-display);
   font-size: var(--fs-title);
   font-weight: 600;
   letter-spacing: -0.15px;
   margin: 0;
-}
-
-.drawer-tools {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
 }
 
 .account-loading {

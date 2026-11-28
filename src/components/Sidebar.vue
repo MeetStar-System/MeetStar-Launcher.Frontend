@@ -22,7 +22,7 @@ const SIDEBAR_KEY = 'meetstar.sidebar.v2'
 const WIDTH_MIN = 208
 const WIDTH_MAX = 380
 const WIDTH_DEFAULT = 264
-const WIDTH_COLLAPSED = 64
+const WIDTH_COLLAPSED = 72
 
 const fit = (value: number) => Math.min(WIDTH_MAX, Math.max(WIDTH_MIN, Math.round(value)))
 
@@ -157,8 +157,6 @@ onBeforeUnmount(() => {
       @keydown.down.prevent="move(1)"
       @keydown.up.prevent="move(-1)"
     >
-      <p v-if="!size.collapsed && !apps.length" class="sb-empty">未检测到已装的 P 社游戏</p>
-
       <button
         v-for="(app, index) in apps"
         :key="app.name"
@@ -243,16 +241,28 @@ onBeforeUnmount(() => {
 }
 
 .collapsed .row-emblem {
-  width: 40px;
-  height: 40px;
-  font-size: 16px;
-  border-radius: 11px;
+  width: 48px;
+  height: 48px;
+  font-size: 19px;
+  border-radius: 13px;
 }
 
 .collapsed .row-busy {
   position: absolute;
-  right: 5px;
-  bottom: 5px;
+  right: 6px;
+  bottom: 6px;
+}
+
+/* 轨道里的顶部按钮同步放大，与游戏图标同一个视觉重量 */
+.sb-top .icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+
+.collapsed .sb-top .icon-btn {
+  width: 36px;
+  height: 36px;
 }
 
 /* 右缘调宽手柄：常规时隐形，悬停与拖拽时显出细高亮条 */
