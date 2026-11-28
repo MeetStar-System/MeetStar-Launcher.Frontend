@@ -204,7 +204,6 @@ function select(name: string) {
         </span>
         <span v-if="!size.collapsed" class="row-body">
           <span class="row-name">收起侧边栏</span>
-          <span class="row-meta">折叠导航</span>
         </span>
       </button>
 
@@ -222,7 +221,6 @@ function select(name: string) {
         </span>
         <span v-if="!size.collapsed" class="row-body">
           <span class="row-name">首页</span>
-          <span class="row-meta">空白主页</span>
         </span>
       </button>
 
@@ -244,7 +242,6 @@ function select(name: string) {
 
         <span v-if="!size.collapsed" class="row-body">
           <span class="row-name">{{ app.name }}</span>
-          <span class="row-meta">{{ meta(app) }}</span>
         </span>
 
         <span v-if="launching === app.name" class="row-busy" aria-hidden="true" />
@@ -264,7 +261,6 @@ function select(name: string) {
         </span>
         <span v-if="!size.collapsed" class="row-body">
           <span class="row-name">设置</span>
-          <span class="row-meta">主题与偏好</span>
         </span>
       </button>
     </nav>
@@ -381,17 +377,15 @@ function select(name: string) {
   color: var(--accent-text);
 }
 
+/* 图标槽统一为裸图标：游戏图保留自身图形，工具图标走 currentColor，两态同一套 */
 .row-emblem {
   position: relative;
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   flex: none;
   display: grid;
   place-items: center;
-  overflow: hidden;
-  border-radius: 9px;
-  border: 1px solid var(--line);
-  background: var(--face-sunken);
+  border-radius: 7px;
   color: var(--ink-2);
   font-family: var(--font-display);
   font-size: 14px;
@@ -403,6 +397,7 @@ function select(name: string) {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  border-radius: 7px;
 }
 
 .row-body {
@@ -417,15 +412,6 @@ function select(name: string) {
   font-size: var(--fs-body);
   font-weight: 600;
   letter-spacing: -0.1px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.row-meta {
-  font-size: var(--fs-meta);
-  color: var(--ink-3);
-  font-variant-numeric: tabular-nums;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
