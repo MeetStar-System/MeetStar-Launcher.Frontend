@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { NButton, NInput, NModal, NSpin, NSwitch, NTabPane, NTabs, NTag } from 'naive-ui'
 import { IpcError } from '../api/ipc'
 import {
@@ -40,10 +40,11 @@ import {
 import { isModuleAvailable, MODULE_ACCOUNTS } from '../api/modules'
 import { relativeTime } from '../format'
 import Icon from './ui/Icon.vue'
-import ModalDialog from './ui/ModalDialog.vue'
 import { notify } from './ui/toast'
 
 const props = defineProps<{ open: boolean }>()
+
+const panelEl = ref<HTMLElement | null>(null)
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
@@ -130,6 +131,7 @@ watch(
     if (open) {
       window.addEventListener('keydown', onKeydown, true)
       void initialize()
+      void nextTick(() => panelEl.value?.focus())
       return
     }
     window.removeEventListener('keydown', onKeydown, true)
@@ -155,6 +157,9 @@ function onKeydown(event: KeyboardEvent) {
   } else if (epicDialogVisible.value) {
     event.stopPropagation()
     void closeEpicDialog()
+  } else {
+    event.stopPropagation()
+    requestClose()
   }
 }
 
@@ -525,272 +530,354 @@ function accountErrorMessage(error: unknown): string {
 </script>
 
 <template>
-  <ModalDialog :open="open" title="账户" :width="620" @close="requestClose">
-    <div v-if="cachedAt" class="account-toolbar">
-      <NTag size="small" round>缓存于 {{ relativeTime(cachedAt) }}</NTag>
-      <NButton quaternary size="tiny" :disabled="busy" @click="refresh({ silent: false })">
-        刷新
-      </NButton>
-    </div>
+  <div class="drawer-root" :class="{ open }" :inert="!open">
+    <div class="drawer-scrim" @click="requestClose" />
 
-    <div v-if="!ready && !unavailable" class="account-loading">
-      <NSpin size="small" />
-    </div>
+    <aside ref="panelEl" class="drawer" role="dialog" aria-label="账户" tabindex="-1">
+      <header class="drawer-head">
+        <h2 class="drawer-title">账户</h2>
+        <span class="drawer-tools">
+          <NTag v-if="cachedAt" size="small" round>缓存于 {{ relativeTime(cachedAt) }}</NTag>
+          <NButton
+            v-if="cachedAt"
+            quaternary
+            size="tiny"
+            :disabled="busy"
+            @click="refresh({ silent: false })"
+          >
+            刷新
+          </NButton>
+          <button type="button" class="icon-btn" aria-label="关闭" @click="requestClose">
+            <Icon name="close" :size="15" />
+          </button>
+        </span>
+      </header>
 
-    <p v-else-if="unavailable" class="notice">
-      当前构建未包含账户模块，登录与账户管理不可用。启动器的其他功能不受影响。
-    </p>
-
-    <!-- 已登录 -->
-    <div v-else-if="signedIn" class="page-body">
-      <div class="profile surface">
-        <span class="avatar-lg">{{ avatarLetter }}</span>
-        <div class="profile-text">
-          <span class="profile-name">{{ displayName }}</span>
-          <span class="profile-mail">{{ profile?.email || rememberedEmail || '—' }}</span>
-        </div>
-        <NTag v-if="profile?.country" size="small" round>{{ profile.country }}</NTag>
+      <div v-if="!ready && !unavailable" class="account-loading">
+        <NSpin size="small" />
       </div>
 
-      <section class="block">
-        <h3 class="section-label">第三方绑定</h3>
-        <div class="rows">
-          <div v-for="item in bindings" :key="item.platform" class="row-wrap">
-            <div class="row">
-              <span class="brand-glyph">{{ PLATFORM_GLYPHS[item.platform] }}</span>
-              <div class="row-body">
-                <div class="row-title">{{ PLATFORM_LABELS[item.platform] }}</div>
-                <div class="row-sub" :class="{ warn: !item.linked }">
-                  {{
-                    item.linked
-                      ? `已绑定 ${item.platformUserId ?? ''}`
-                      : (statusOf(item.platform)?.reason ?? '未绑定')
-                  }}
+      <p v-else-if="unavailable" class="notice">
+        当前构建未包含账户模块，登录与账户管理不可用。启动器的其他功能不受影响。
+      </p>
+
+      <!-- 已登录 -->
+      <div v-else-if="signedIn" class="page-body">
+        <div class="profile surface">
+          <span class="avatar-lg">{{ avatarLetter }}</span>
+          <div class="profile-text">
+            <span class="profile-name">{{ displayName }}</span>
+            <span class="profile-mail">{{ profile?.email || rememberedEmail || '—' }}</span>
+          </div>
+          <NTag v-if="profile?.country" size="small" round>{{ profile.country }}</NTag>
+        </div>
+
+        <section class="block">
+          <h3 class="section-label">第三方绑定</h3>
+          <div class="rows">
+            <div v-for="item in bindings" :key="item.platform" class="row-wrap">
+              <div class="row">
+                <span class="brand-glyph">{{ PLATFORM_GLYPHS[item.platform] }}</span>
+                <div class="row-body">
+                  <div class="row-title">{{ PLATFORM_LABELS[item.platform] }}</div>
+                  <div class="row-sub" :class="{ warn: !item.linked }">
+                    {{
+                      item.linked
+                        ? `已绑定 ${item.platformUserId ?? ''}`
+                        : (statusOf(item.platform)?.reason ?? '未绑定')
+                    }}
+                  </div>
                 </div>
+                <NButton
+                  v-if="item.linked"
+                  size="small"
+                  :disabled="busy"
+                  @click="doUnbind(item.platform)"
+                >
+                  解绑
+                </NButton>
+                <NButton
+                  v-else
+                  size="small"
+                  type="primary"
+                  secondary
+                  :disabled="busy || bindBlocked(item.platform)"
+                  @click="doBind(item.platform)"
+                >
+                  绑定
+                </NButton>
               </div>
-              <NButton
-                v-if="item.linked"
+
+              <div
+                v-if="item.platform === 'steam' && !item.linked && steamGames.length > 0"
+                class="row-extra"
+              >
+                <span class="row-sub">使用：</span>
+                <button
+                  v-for="game in steamGames"
+                  :key="game.appId"
+                  type="button"
+                  class="chip"
+                  :class="{ active: selectedSteamAppId === game.appId }"
+                  @click="selectedSteamAppId = game.appId"
+                >
+                  {{ game.name }}<span class="mono"> {{ game.appId }}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+          <p class="note">
+            Steam 用本机客户端与已安装游戏的 AppId 取票据；Epic 在浏览器完成设备码授权后自动绑定。
+          </p>
+        </section>
+
+        <section class="block">
+          <h3 class="section-label">邮件订阅</h3>
+          <div class="rows">
+            <div class="row">
+              <div class="row-body">
+                <div class="row-title">Paradox 产品邮件</div>
+                <div class="row-sub">{{ newsletter ? '已订阅' : '未订阅' }}</div>
+              </div>
+              <NSwitch
+                :value="newsletter"
                 size="small"
                 :disabled="busy"
-                @click="doUnbind(item.platform)"
-              >
-                解绑
-              </NButton>
-              <NButton
-                v-else
-                size="small"
-                type="primary"
-                secondary
-                :disabled="busy || bindBlocked(item.platform)"
-                @click="doBind(item.platform)"
-              >
-                绑定
-              </NButton>
-            </div>
-
-            <div
-              v-if="item.platform === 'steam' && !item.linked && steamGames.length > 0"
-              class="row-extra"
-            >
-              <span class="row-sub">使用：</span>
-              <button
-                v-for="game in steamGames"
-                :key="game.appId"
-                type="button"
-                class="chip"
-                :class="{ active: selectedSteamAppId === game.appId }"
-                @click="selectedSteamAppId = game.appId"
-              >
-                {{ game.name }}<span class="mono"> {{ game.appId }}</span>
-              </button>
+                @update:value="toggleNewsletter"
+              />
             </div>
           </div>
-        </div>
-        <p class="note">
-          Steam 用本机客户端与已安装游戏的 AppId 取票据；Epic 在浏览器完成设备码授权后自动绑定。
-        </p>
-      </section>
+        </section>
 
-      <section class="block">
-        <h3 class="section-label">邮件订阅</h3>
-        <div class="rows">
-          <div class="row">
-            <div class="row-body">
-              <div class="row-title">Paradox 产品邮件</div>
-              <div class="row-sub">{{ newsletter ? '已订阅' : '未订阅' }}</div>
-            </div>
-            <NSwitch
-              :value="newsletter"
-              size="small"
-              :disabled="busy"
-              @update:value="toggleNewsletter"
-            />
+        <section class="block">
+          <h3 class="section-label">协议与账户</h3>
+          <div class="rows">
+            <button type="button" class="row row-button" @click="openEula">
+              <span class="brand-glyph"><Icon name="shield" :size="14" /></span>
+              <span class="row-body"><span class="row-title">用户协议</span></span>
+              <Icon name="chevron" :size="13" />
+            </button>
+            <button type="button" class="row row-button" :disabled="busy" @click="doSignOut">
+              <span class="brand-glyph"><Icon name="user" :size="14" /></span>
+              <span class="row-body"><span class="row-title">退出登录</span></span>
+            </button>
           </div>
-        </div>
-      </section>
+        </section>
+      </div>
 
-      <section class="block">
-        <h3 class="section-label">协议与账户</h3>
-        <div class="rows">
-          <button type="button" class="row row-button" @click="openEula">
-            <span class="brand-glyph"><Icon name="shield" :size="14" /></span>
-            <span class="row-body"><span class="row-title">用户协议</span></span>
-            <Icon name="chevron" :size="13" />
-          </button>
-          <button type="button" class="row row-button" :disabled="busy" @click="doSignOut">
-            <span class="brand-glyph"><Icon name="user" :size="14" /></span>
-            <span class="row-body"><span class="row-title">退出登录</span></span>
-          </button>
-        </div>
-      </section>
-    </div>
-
-    <!-- 未登录 -->
-    <div v-else class="page-body narrow">
-      <NTabs v-model:value="tab" type="line" size="small" animated>
-        <NTabPane name="signIn" tab="登录">
-          <div class="form">
-            <div class="field">
-              <label class="field-label" for="login-email">邮箱</label>
-              <NInput
-                id="login-email"
-                v-model:value="loginForm.email"
-                placeholder="you@example.com"
-                :input-props="{ autocomplete: 'username' }"
-              />
-            </div>
-            <div class="field">
-              <label class="field-label" for="login-password">密码</label>
-              <NInput
-                id="login-password"
-                v-model:value="loginForm.password"
-                type="password"
-                show-password-on="click"
-                placeholder="Paradox 账户密码"
-                :input-props="{ autocomplete: 'current-password' }"
-                @keyup.enter="doSignIn"
-              />
-            </div>
-            <label class="check">
-              <input v-model="loginForm.remember" type="checkbox" />
-              <span>记住登录状态</span>
-            </label>
-            <NButton
-              type="primary"
-              :loading="busy"
-              :disabled="loginForm.email.trim() === '' || loginForm.password === ''"
-              @click="doSignIn"
-            >
-              登录
-            </NButton>
-            <p class="note">
-              登录后可查看账户资料与绑定状态。不登录也能启动游戏，仅游戏内账号功能不可用。
-            </p>
-          </div>
-        </NTabPane>
-
-        <NTabPane name="register" tab="注册">
-          <div class="form">
-            <div class="field">
-              <label class="field-label" for="reg-email">邮箱</label>
-              <NInput
-                id="reg-email"
-                v-model:value="registerForm.email"
-                placeholder="you@example.com"
-                :input-props="{ autocomplete: 'email' }"
-              />
-            </div>
-            <div class="field">
-              <label class="field-label" for="reg-password">密码</label>
-              <NInput
-                id="reg-password"
-                v-model:value="registerForm.password"
-                type="password"
-                show-password-on="click"
-                placeholder="至少 8 位"
-                :input-props="{ autocomplete: 'new-password' }"
-              />
-            </div>
-            <div class="field">
-              <label class="field-label" for="reg-confirm">确认密码</label>
-              <NInput
-                id="reg-confirm"
-                v-model:value="registerForm.confirm"
-                type="password"
-                show-password-on="click"
-                placeholder="再次输入"
-                :status="registerError !== '' ? 'error' : undefined"
-                :input-props="{ autocomplete: 'new-password' }"
-              />
-              <span v-if="registerError" class="field-error">{{ registerError }}</span>
-            </div>
-            <div class="field-pair">
+      <!-- 未登录 -->
+      <div v-else class="page-body narrow">
+        <NTabs v-model:value="tab" type="line" size="small" animated>
+          <NTabPane name="signIn" tab="登录">
+            <div class="form">
               <div class="field">
-                <label class="field-label" for="reg-country">国家/地区</label>
-                <NInput id="reg-country" v-model:value="registerForm.country" placeholder="CN" />
-              </div>
-              <div class="field">
-                <label class="field-label" for="reg-birth">出生日期</label>
-                <input
-                  id="reg-birth"
-                  v-model="registerForm.dateOfBirth"
-                  class="input"
-                  type="date"
+                <label class="field-label" for="login-email">邮箱</label>
+                <NInput
+                  id="login-email"
+                  v-model:value="loginForm.email"
+                  placeholder="you@example.com"
+                  :input-props="{ autocomplete: 'username' }"
                 />
               </div>
+              <div class="field">
+                <label class="field-label" for="login-password">密码</label>
+                <NInput
+                  id="login-password"
+                  v-model:value="loginForm.password"
+                  type="password"
+                  show-password-on="click"
+                  placeholder="Paradox 账户密码"
+                  :input-props="{ autocomplete: 'current-password' }"
+                  @keyup.enter="doSignIn"
+                />
+              </div>
+              <label class="check">
+                <input v-model="loginForm.remember" type="checkbox" />
+                <span>记住登录状态</span>
+              </label>
+              <NButton
+                type="primary"
+                :loading="busy"
+                :disabled="loginForm.email.trim() === '' || loginForm.password === ''"
+                @click="doSignIn"
+              >
+                登录
+              </NButton>
+              <p class="note">
+                登录后可查看账户资料与绑定状态。不登录也能启动游戏，仅游戏内账号功能不可用。
+              </p>
             </div>
-            <label class="check">
-              <input v-model="registerForm.marketing" type="checkbox" />
-              <span>接收产品与活动邮件</span>
-            </label>
-            <NButton type="primary" :loading="busy" :disabled="!canRegister" @click="doRegister">
-              创建账户
-            </NButton>
-            <p class="note">注册后可能需要到 Paradox 官网完成邮箱验证，验证通过即可登录。</p>
-          </div>
-        </NTabPane>
-      </NTabs>
-    </div>
+          </NTabPane>
 
-    <NModal
-      v-model:show="eulaVisible"
-      preset="card"
-      :title="eula?.title || '用户协议'"
-      class="eula-modal"
-    >
-      <p v-if="eula?.version" class="note">版本 {{ eula.version }}</p>
-      <pre v-if="eula?.body" class="eula-body">{{ eula.body }}</pre>
-      <p v-else class="note">未获取到协议正文。</p>
-    </NModal>
-
-    <NModal
-      v-model:show="epicDialogVisible"
-      preset="card"
-      title="绑定 Epic Games"
-      class="epic-modal"
-      @after-leave="closeEpicDialog"
-    >
-      <p class="note">在浏览器中打开下面的页面，输入短码并登录 Epic 账号。完成后会自动绑定。</p>
-      <p class="epic-code mono">{{ epicCode?.userCode }}</p>
-      <p class="epic-uri mono">{{ epicCode?.verificationUriComplete }}</p>
-      <p v-if="epicMessage" class="field-error">{{ epicMessage }}</p>
-      <p v-else class="note">等待授权中…（{{ epicCode?.expiresIn ?? 0 }} 秒内有效）</p>
-      <div class="modal-actions">
-        <NButton size="small" @click="openEpicVerificationPage">重新打开页面</NButton>
-        <span class="spacer" />
-        <NButton size="small" @click="closeEpicDialog">取消</NButton>
+          <NTabPane name="register" tab="注册">
+            <div class="form">
+              <div class="field">
+                <label class="field-label" for="reg-email">邮箱</label>
+                <NInput
+                  id="reg-email"
+                  v-model:value="registerForm.email"
+                  placeholder="you@example.com"
+                  :input-props="{ autocomplete: 'email' }"
+                />
+              </div>
+              <div class="field">
+                <label class="field-label" for="reg-password">密码</label>
+                <NInput
+                  id="reg-password"
+                  v-model:value="registerForm.password"
+                  type="password"
+                  show-password-on="click"
+                  placeholder="至少 8 位"
+                  :input-props="{ autocomplete: 'new-password' }"
+                />
+              </div>
+              <div class="field">
+                <label class="field-label" for="reg-confirm">确认密码</label>
+                <NInput
+                  id="reg-confirm"
+                  v-model:value="registerForm.confirm"
+                  type="password"
+                  show-password-on="click"
+                  placeholder="再次输入"
+                  :status="registerError !== '' ? 'error' : undefined"
+                  :input-props="{ autocomplete: 'new-password' }"
+                />
+                <span v-if="registerError" class="field-error">{{ registerError }}</span>
+              </div>
+              <div class="field-pair">
+                <div class="field">
+                  <label class="field-label" for="reg-country">国家/地区</label>
+                  <NInput id="reg-country" v-model:value="registerForm.country" placeholder="CN" />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="reg-birth">出生日期</label>
+                  <input
+                    id="reg-birth"
+                    v-model="registerForm.dateOfBirth"
+                    class="input"
+                    type="date"
+                  />
+                </div>
+              </div>
+              <label class="check">
+                <input v-model="registerForm.marketing" type="checkbox" />
+                <span>接收产品与活动邮件</span>
+              </label>
+              <NButton type="primary" :loading="busy" :disabled="!canRegister" @click="doRegister">
+                创建账户
+              </NButton>
+              <p class="note">注册后可能需要到 Paradox 官网完成邮箱验证，验证通过即可登录。</p>
+            </div>
+          </NTabPane>
+        </NTabs>
       </div>
-    </NModal>
-  </ModalDialog>
+
+      <NModal
+        v-model:show="eulaVisible"
+        preset="card"
+        :title="eula?.title || '用户协议'"
+        class="eula-modal"
+      >
+        <p v-if="eula?.version" class="note">版本 {{ eula.version }}</p>
+        <pre v-if="eula?.body" class="eula-body">{{ eula.body }}</pre>
+        <p v-else class="note">未获取到协议正文。</p>
+      </NModal>
+
+      <NModal
+        v-model:show="epicDialogVisible"
+        preset="card"
+        title="绑定 Epic Games"
+        class="epic-modal"
+        @after-leave="closeEpicDialog"
+      >
+        <p class="note">在浏览器中打开下面的页面，输入短码并登录 Epic 账号。完成后会自动绑定。</p>
+        <p class="epic-code mono">{{ epicCode?.userCode }}</p>
+        <p class="epic-uri mono">{{ epicCode?.verificationUriComplete }}</p>
+        <p v-if="epicMessage" class="field-error">{{ epicMessage }}</p>
+        <p v-else class="note">等待授权中…（{{ epicCode?.expiresIn ?? 0 }} 秒内有效）</p>
+        <div class="modal-actions">
+          <NButton size="small" @click="openEpicVerificationPage">重新打开页面</NButton>
+          <span class="spacer" />
+          <NButton size="small" @click="closeEpicDialog">取消</NButton>
+        </div>
+      </NModal>
+    </aside>
+  </div>
 </template>
 
 <style scoped>
-.account-toolbar {
+.drawer-root {
+  /* 覆盖标题栏以下整层；关闭时整体不可交互 */
+  position: fixed;
+  inset: var(--h-titlebar) 0 0 0;
+  z-index: 60;
+  pointer-events: none;
+}
+
+.drawer-root.open {
+  pointer-events: auto;
+}
+
+.drawer-scrim {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--ink) 30%, transparent);
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease);
+}
+
+.drawer-root.open .drawer-scrim {
+  opacity: 1;
+}
+
+.drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(50vw, 560px);
+  min-width: 400px;
+  padding: var(--sp-4) var(--sp-5);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+  border-left: 1px solid var(--line-strong);
+  border-radius: var(--r-modal) 0 0 0;
+  background-color: var(--pop-fill);
+  backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+  -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+  box-shadow:
+    inset 0 1px 0 var(--line-top),
+    var(--shadow-edge);
+  transform: translateX(calc(100% + 48px));
+  transition: transform var(--dur-drawer) var(--ease-overshoot);
+  will-change: transform;
+}
+
+.drawer-root.open .drawer {
+  transform: none;
+}
+
+.drawer-head {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-4);
+}
+
+.drawer-title {
+  font-family: var(--font-display);
+  font-size: var(--fs-title);
+  font-weight: 600;
+  letter-spacing: -0.15px;
+  margin: 0;
+}
+
+.drawer-tools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
   gap: var(--sp-2);
-  margin-bottom: var(--sp-3);
 }
 
 .account-loading {

@@ -257,17 +257,6 @@ svg {
   text-transform: uppercase;
 }
 
-.brand-tag {
-  margin-left: 2px;
-  padding: 2px 6px;
-  border-radius: 4px;
-  border: 1px solid var(--line);
-  color: var(--ink-3);
-  font-size: 9.5px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
 .titlebar-right {
   margin-left: auto;
   display: flex;
@@ -321,80 +310,12 @@ svg {
   border-right: 1px solid var(--line);
 }
 
-.sb-head {
-  flex: none;
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 16px 16px 10px;
-}
-
-.sb-title {
-  font-family: var(--font-display);
-  font-size: var(--fs-title);
-  font-weight: 600;
-  letter-spacing: -0.15px;
-}
-
-.sb-count {
-  font-size: var(--fs-meta);
-  color: var(--ink-3);
-  font-variant-numeric: tabular-nums;
-}
-
-.sb-search {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0 12px 10px;
-  height: 30px;
-  padding: 0 8px;
-  border-radius: var(--r-control);
-  border: 1px solid transparent;
-  background: var(--face);
-  color: var(--ink-3);
-  transition:
-    border-color var(--dur-fast) var(--ease),
-    background var(--dur-fast) var(--ease);
-}
-
-.sb-search:hover {
-  background: var(--face-hover);
-}
-
-.sb-search:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-  background: var(--face-active);
-}
-
-.sb-search input {
-  flex: 1;
-  min-width: 0;
-  border: none;
-  background: none;
-  font-size: var(--fs-sm);
-  color: var(--ink);
-}
-
-.sb-search input::placeholder {
-  color: var(--ink-3);
-}
-
-.sb-search input:focus {
-  outline: none;
-}
-
-/* 原生搜索框的清除叉会和我们自己的重复 */
-.sb-search input::-webkit-search-cancel-button,
-.sb-search input::-webkit-search-decoration {
-  -webkit-appearance: none;
-  appearance: none;
-}
-
 .sb-list {
-  flex: 1;
+  /* 游戏锚在底部：列表向上生长，剩余空间留给顶部动作区 */
+  flex: 0 1 auto;
   min-height: 0;
+  max-height: 62%;
+  margin-top: auto;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0 8px 12px;
@@ -527,49 +448,16 @@ svg {
   }
 }
 
+/* 扫描中的雷达图标（设置页 / 主页共用） */
+.icon-spin {
+  animation: spin 900ms linear infinite;
+}
+
 .sb-empty {
   padding: 10px 8px;
   font-size: var(--fs-meta);
   color: var(--ink-3);
   line-height: 1.6;
-}
-
-.sb-foot {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 10px 12px 12px;
-  border-top: 1px solid var(--line);
-}
-
-/* 添加是库尾的常规动作，用表面按钮而不是主按钮：主按钮留给「启动」 */
-.sb-add {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 9px;
-  border-radius: var(--r-control);
-  border: 1px solid var(--line);
-  background: var(--face);
-  color: var(--ink-2);
-  font-size: var(--fs-sm);
-  transition:
-    background var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
-}
-
-.sb-add:hover {
-  background: var(--face-hover);
-  border-color: var(--line-strong);
-  color: var(--ink);
-}
-
-.sb-add:active {
-  background: var(--face-active);
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -881,74 +769,44 @@ svg {
   color: var(--ink-3);
 }
 
-/* 空状态：左对齐的一块表面。不用虚线框——虚线是「拖放区」的语言，
-   而拖放还没接宿主，先不承诺做不到的事 */
-.empty {
+/* 主页：留白 + 居中字标。默认不承载任何操作，操作都在侧栏与详情页 */
+.home {
+  flex: 1;
+  display: grid;
+  place-items: center;
+}
+
+.home-mark {
   display: flex;
   flex-direction: column;
-  max-width: 560px;
-  padding: 28px 30px 26px;
-  border-radius: var(--r-panel);
-  border: 1px solid var(--line);
-  box-shadow: inset 0 1px 0 var(--line-top);
+  align-items: center;
+  gap: 14px;
+  text-align: center;
 }
 
-.empty-icon {
-  width: 34px;
-  height: 34px;
-  color: var(--ink-3);
-  margin-bottom: 14px;
+.home-mark .home-icon {
+  color: var(--accent-text);
+  margin-bottom: 2px;
 }
 
-.empty h2 {
+.home-mark h1 {
   font-family: var(--font-display);
-  font-size: var(--fs-h2);
+  font-size: 24px;
   font-weight: 600;
-  letter-spacing: -0.3px;
-  margin-bottom: 7px;
+  letter-spacing: -0.4px;
+  margin: 0;
+  color: var(--ink);
 }
 
-.empty p {
+.home-sub {
+  margin: 0;
   font-size: var(--fs-sm);
-  color: var(--ink-2);
-  line-height: 1.75;
-  max-width: 420px;
-}
-
-.empty-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  margin-top: 18px;
-}
-
-.empty-steps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 22px;
-  margin-top: 22px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-}
-
-.step {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: var(--fs-meta);
   color: var(--ink-3);
+  line-height: 1.7;
 }
 
-.step b {
-  color: var(--ink-2);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.no-result {
-  padding: 40px 0;
-  color: var(--ink-3);
-  font-size: var(--fs-sm);
+.home-actions {
+  margin-top: 6px;
 }
 
 /* ─────────────────────────────────────────────────────────────

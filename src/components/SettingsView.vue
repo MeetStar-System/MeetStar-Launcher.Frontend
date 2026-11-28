@@ -8,12 +8,15 @@ defineProps<{
   material: 'acrylic' | 'frosted' | 'solid'
   configPath: string
   desktop: boolean
+  /** 正在扫描本机已装的 P 社游戏 */
+  scanning: boolean
 }>()
 
 const emit = defineEmits<{
   'update:theme': [value: 'light' | 'dark']
   'update:material': [value: 'acrylic' | 'frosted' | 'solid']
   'open-folder': []
+  scan: []
 }>()
 
 const themeOptions = [
@@ -64,6 +67,23 @@ const materialOptions = [
 
     <div class="set-row">
       <div class="set-copy">
+        <h3>游戏库</h3>
+        <p>自动探测 Steam 库中已安装的 Paradox 游戏；装了新游戏可随时重新扫描。</p>
+      </div>
+      <div class="set-control">
+        <Btn :disabled="scanning || !desktop" @click="emit('scan')">
+          <Icon
+            :name="scanning ? 'radar-2' : 'refresh'"
+            :size="13"
+            :class="{ 'icon-spin': scanning }"
+          />
+          {{ scanning ? '扫描中…' : '扫描本机游戏' }}
+        </Btn>
+      </div>
+    </div>
+
+    <div class="set-row">
+      <div class="set-copy">
         <h3>配置文件</h3>
         <p>游戏列表以 JSON 保存在本机，可直接编辑。</p>
       </div>
@@ -83,7 +103,6 @@ const materialOptions = [
     </div>
 
     <div class="set-keys">
-      <span><kbd class="kbd">Ctrl K</kbd> 搜索</span>
       <span><kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd> 切换游戏</span>
       <span><kbd class="kbd">Enter</kbd> 启动</span>
       <span><kbd class="kbd">F2</kbd> 编辑</span>

@@ -43,7 +43,6 @@ const apps = ref<LauncherApp[]>([])
 const desktop = isDesktop()
 const view = ref<View>('library')
 const selectedName = ref<string | null>(null)
-const query = ref('')
 
 const dialogVisible = ref(false)
 const editing = ref<LauncherApp | null>(null)
@@ -63,8 +62,6 @@ const configPath = ref('')
 
 /** 正在启动的游戏名：侧栏行与详情按钮据此进入忙碌态，并忽略重复点击 */
 const launching = ref<string | null>(null)
-
-const sidebar = ref<InstanceType<typeof Sidebar> | null>(null)
 
 /* ── 启动记录：宿主没有运行状态通道，前端自己记一份启动时刻 ── */
 const LAUNCH_KEY = 'meetstar.launches'
@@ -90,17 +87,8 @@ const accountInitial = computed(() =>
   account.value?.signedIn ? accountLabel.value.trim().charAt(0).toUpperCase() : '',
 )
 
-const filtered = computed(() => {
-  const keyword = query.value.trim().toLowerCase()
-  if (!keyword) return apps.value
-  return apps.value.filter((item) => item.name.toLowerCase().includes(keyword))
-})
-
-/** 选中项跟随过滤结果：搜索时详情页显示第一条命中，而不是一条都不显示 */
-const selected = computed(
-  () =>
-    filtered.value.find((item) => item.name === selectedName.value) ?? filtered.value[0] ?? null,
-)
+/** 选中只做精确匹配：没有选中时主区停留在主页字标，不自动挑第一个 */
+const selected = computed(() => apps.value.find((item) => item.name === selectedName.value) ?? null)
 
 const lastSeen = computed(() => {
   const map: Record<string, number> = {}
@@ -146,13 +134,6 @@ onMounted(async () => {
     notify(errorMessage(error), { dismissible: true })
   }
 
-  if (!selectedName.value) {
-    const remembered = launches.value.find((event) =>
-      apps.value.some((item) => item.name === event.name),
-    )
-    selectedName.value = remembered?.name ?? apps.value[0]?.name ?? null
-  }
-
   if (desktop) {
     try {
       configPath.value = await getConfigPath()
@@ -186,7 +167,6 @@ async function scanGames(notifyWhenNone = true) {
       } catch (error) {
         notify(errorMessage(error), { dismissible: true })
       }
-      if (!selectedName.value) selectedName.value = fresh[0].name
       notify(
         fresh.length === 1 ? `已导入「${fresh[0].name}」` : `已导入 ${fresh.length} 款检测到的游戏`,
       )
@@ -211,18 +191,8 @@ onBeforeUnmount(() => {
 function onGlobalKey(event: KeyboardEvent) {
   if (event.key === 'Escape') {
     if (menu.value || dialogVisible.value || pendingDelete.value) return
-    if (accountOpen.value) return // 账户弹窗自己处理 Esc
-    if (query.value) {
-      query.value = ''
-      return
-    }
+    if (accountOpen.value) return // 账户抽屉自己处理 Esc
     if (view.value !== 'library') view.value = 'library'
-    return
-  }
-
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-    event.preventDefault()
-    sidebar.value?.focusSearch()
     return
   }
 
@@ -251,10 +221,10 @@ function onGlobalKey(event: KeyboardEvent) {
 
 /** 焦点在页面空白处时，上下键直接换游戏 */
 function stepSelection(step: number) {
-  if (!filtered.value.length) return
-  const index = filtered.value.findIndex((item) => item.name === selected.value?.name)
-  const next = Math.min(filtered.value.length - 1, Math.max(0, index + step))
-  onSelect(filtered.value[next].name)
+  if (!apps.value.length) return
+  const index = apps.value.findIndex((item) => item.name === selected.value?.name)
+  const next = Math.min(apps.value.length - 1, Math.max(0, index + step))
+  onSelect(apps.value[next].name)
 }
 
 function onSelect(name: string) {
@@ -502,17 +472,11 @@ function errorMessage(error: unknown): string {
 
       <div class="body">
         <Sidebar
-          ref="sidebar"
-          :apps="filtered"
-          :total="apps.length"
+          :apps="apps"
           :selected="view === 'library' ? (selected?.name ?? null) : null"
-          :query="query"
           :launching="launching"
           :last-seen="lastSeen"
-          :scanning="scanning"
-          @update:query="query = $event"
           @select="onSelect"
-          @scan="scanGames()"
           @settings="view = 'settings'"
         />
 
@@ -523,9 +487,11 @@ function errorMessage(error: unknown): string {
             :material="material"
             :config-path="configPath"
             :desktop="desktop"
+            :scanning="scanning"
             @update:theme="setTheme"
             @update:material="setMaterial"
             @open-folder="openConfigFolder()"
+            @scan="scanGames()"
           />
 
           <GameDetail
@@ -541,29 +507,21 @@ function errorMessage(error: unknown): string {
             @select="onSelect"
           />
 
-          <div v-else-if="query" class="no-result">没有匹配「{{ query }}」的游戏</div>
-
-          <div v-else class="empty pane rise">
-            <Icon class="empty-icon" name="gamepad" :size="34" />
-            <h2>{{ scanning ? '正在扫描本机已装的 P 社游戏…' : '没有检测到已安装的 P 社游戏' }}</h2>
-            <p>
-              启动器会自动查找 Steam 库中已安装的 Paradox 游戏；装好新游戏后点「扫描」随时重新查找。
-            </p>
-
-            <div class="empty-actions">
-              <Btn
-                variant="primary"
-                size="lg"
-                :disabled="scanning || !desktop"
-                @click="scanGames()"
-              >
-                <Icon name="refresh" :size="14" />
-                {{ scanning ? '扫描中…' : '扫描本机游戏' }}
-              </Btn>
-              <Btn size="lg" :disabled="!desktop" @click="openConfigFolder()">
-                <Icon name="folder" :size="14" />
-                打开配置目录
-              </Btn>
+          <div v-else class="home">
+            <div class="home-mark rise">
+              <Icon class="home-icon" name="mark" :size="30" />
+              <h1>MeetStar Launcher</h1>
+              <p v-if="scanning" class="home-sub">正在扫描本机已装的 P 社游戏…</p>
+              <p v-else-if="!apps.length" class="home-sub">
+                自动探测 Steam 库中已安装的 Paradox 游戏
+              </p>
+              <p v-else class="home-sub">从左侧选择一款游戏开始</p>
+              <div v-if="!apps.length && !scanning" class="home-actions">
+                <Btn variant="primary" size="lg" :disabled="!desktop" @click="scanGames()">
+                  <Icon name="refresh" :size="14" />
+                  扫描本机游戏
+                </Btn>
+              </div>
             </div>
           </div>
         </main>

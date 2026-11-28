@@ -16,7 +16,7 @@ const emit = defineEmits<{ 'toggle-theme': [] }>()
 
     <span class="spacer" />
 
-    <span class="statusbar-hint"><kbd class="kbd">Ctrl K</kbd> 搜索</span>
+    <span class="statusbar-hint"><kbd class="kbd">Enter</kbd> 启动</span>
 
     <Tooltip :content="theme === 'light' ? '深色外观' : '浅色外观'" side="top">
       <button
