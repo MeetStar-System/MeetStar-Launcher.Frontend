@@ -509,19 +509,8 @@ function errorMessage(error: unknown): string {
 
           <div v-else class="home">
             <div class="home-mark rise">
-              <Icon class="home-icon" name="mark" :size="30" />
+              <Icon class="home-icon" name="mark" :size="34" />
               <h1>MeetStar Launcher</h1>
-              <p v-if="scanning" class="home-sub">正在扫描本机已装的 P 社游戏…</p>
-              <p v-else-if="!apps.length" class="home-sub">
-                自动探测 Steam 库中已安装的 Paradox 游戏
-              </p>
-              <p v-else class="home-sub">从左侧选择一款游戏开始</p>
-              <div v-if="!apps.length && !scanning" class="home-actions">
-                <Btn variant="primary" size="lg" :disabled="!desktop" @click="scanGames()">
-                  <Icon name="refresh" :size="14" />
-                  扫描本机游戏
-                </Btn>
-              </div>
             </div>
           </div>
         </main>

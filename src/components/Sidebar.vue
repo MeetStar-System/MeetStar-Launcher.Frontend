@@ -22,7 +22,7 @@ const SIDEBAR_KEY = 'meetstar.sidebar.v2'
 const WIDTH_MIN = 208
 const WIDTH_MAX = 380
 const WIDTH_DEFAULT = 264
-const WIDTH_COLLAPSED = 72
+const WIDTH_COLLAPSED = 64
 
 const fit = (value: number) => Math.min(WIDTH_MAX, Math.max(WIDTH_MIN, Math.round(value)))
 
@@ -134,7 +134,7 @@ onBeforeUnmount(() => {
         :aria-label="size.collapsed ? '展开侧边栏' : '折叠侧边栏'"
         @click="toggleCollapsed"
       >
-        <Icon name="chevron" :size="14" class="sb-chevron" />
+        <Icon name="chevron" :size="17" class="sb-chevron" />
       </button>
 
       <button
@@ -144,7 +144,7 @@ onBeforeUnmount(() => {
         :title="size.collapsed ? '设置' : undefined"
         @click="emit('settings')"
       >
-        <Icon name="sliders" :size="15" />
+        <Icon name="sliders" :size="18" />
       </button>
     </div>
 
@@ -253,7 +253,7 @@ onBeforeUnmount(() => {
   bottom: 6px;
 }
 
-/* 轨道里的顶部按钮同步放大，与游戏图标同一个视觉重量 */
+/* 轨道里的顶部按钮放大到与游戏图标同一个视觉重量 */
 .sb-top .icon-btn {
   width: 32px;
   height: 32px;
@@ -261,8 +261,9 @@ onBeforeUnmount(() => {
 }
 
 .collapsed .sb-top .icon-btn {
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
 }
 
 /* 右缘调宽手柄：常规时隐形，悬停与拖拽时显出细高亮条 */
