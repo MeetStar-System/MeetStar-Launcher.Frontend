@@ -200,10 +200,11 @@ function select(name: string) {
         @click="toggleCollapsed"
       >
         <span class="row-emblem">
-          <Icon name="layout-sidebar" :size="16" />
+          <Icon name="layout-sidebar" :size="19" />
         </span>
         <span v-if="!size.collapsed" class="row-body">
           <span class="row-name">收起侧边栏</span>
+          <span class="row-meta">折叠导航</span>
         </span>
       </button>
 
@@ -217,10 +218,11 @@ function select(name: string) {
         @click="emit('home')"
       >
         <span class="row-emblem">
-          <Icon name="home" :size="16" />
+          <Icon name="home" :size="19" />
         </span>
         <span v-if="!size.collapsed" class="row-body">
           <span class="row-name">首页</span>
+          <span class="row-meta">空白主页</span>
         </span>
       </button>
 
@@ -258,10 +260,11 @@ function select(name: string) {
         @click="emit('settings')"
       >
         <span class="row-emblem">
-          <Icon name="settings" :size="16" />
+          <Icon name="settings" :size="19" />
         </span>
         <span v-if="!size.collapsed" class="row-body">
           <span class="row-name">设置</span>
+          <span class="row-meta">主题与偏好</span>
         </span>
       </button>
     </nav>
