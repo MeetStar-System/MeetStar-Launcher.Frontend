@@ -830,7 +830,6 @@ function errorMessage(error: unknown): string {
             :class="{ 'on-backdrop': hasBackdrop }"
             @contextmenu="onHomeContextMenu"
           >
-            <div v-if="hasBackdrop" class="home-scrim" aria-hidden="true" />
             <div class="home-mark rise">
               <span class="home-star" aria-hidden="true" />
               <h1>{{ homeTitle }}</h1>
@@ -874,6 +873,10 @@ function errorMessage(error: unknown): string {
              显隐与能否接收点击由 main.css 的 :has() 规则决定，这里不判展开状态 -->
         <div class="sb-scrim" @click="collapseSidebar" />
       </div>
+
+      <!-- 底部暗角按窗口定位：放在 .home 里会被 .main 的 padding 收进内容盒，
+           右缘与底缘停在离窗口边 26px 处，与铺满整窗的背景图之间露出一条硬边 -->
+      <div v-if="hasBackdrop && view === 'library'" class="home-scrim" aria-hidden="true" />
 
       <div
         v-if="view === 'library' && selected && gameVersionLabel"
