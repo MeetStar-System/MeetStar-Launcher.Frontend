@@ -21,7 +21,15 @@ export default tseslint.config(
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',
-      globals: globals.browser,
+      globals: {
+        ...globals.browser,
+        // 打包期常量，由 vite.config.ts 的 define 注入（声明见 src/vite-env.d.ts）
+        __APP_VERSION__: 'readonly',
+        __APP_COMMIT__: 'readonly',
+        __APP_COMMIT_DATE__: 'readonly',
+        __APP_DIRTY__: 'readonly',
+        __APP_BUILD_TIME__: 'readonly',
+      },
     },
     rules: {
       // 项目日志仅允许 warn/error；其余 console 属调试残留

@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { pickExecutable, pickFolder, pickImage } from '../api/bridge'
 import Input from './ui/Input.vue'
 import Btn from './ui/Btn.vue'
 import Icon from './ui/Icon.vue'
 import ModalDialog from './ui/ModalDialog.vue'
 import type { LauncherApp } from '../types'
+
+const { t } = useI18n()
 
 const props = defineProps<{ visible: boolean; app: LauncherApp | null; takenNames: string[] }>()
 const emit = defineEmits<{
@@ -35,7 +38,7 @@ const isNew = computed(() => props.app === null)
 
 const nameError = computed(() => {
   if (isNew.value && form.name.trim() !== '' && props.takenNames.includes(form.name.trim())) {
-    return '名称已存在'
+    return t('editor.nameTaken')
   }
   return ''
 })
@@ -101,17 +104,17 @@ async function browseImage() {
 <template>
   <ModalDialog
     :open="visible"
-    :title="isNew ? '添加游戏' : '编辑游戏'"
+    :title="isNew ? t('editor.addTitle') : t('editor.editTitle')"
     :width="460"
     @close="emit('update:visible', false)"
   >
     <div class="form" @keydown.enter="onEnter">
       <div class="field">
-        <label class="field-label" for="app-name">游戏名称</label>
+        <label class="field-label" for="app-name">{{ t('editor.name') }}</label>
         <Input
           id="app-name"
           v-model="form.name"
-          placeholder="例如 Stellaris"
+          :placeholder="t('editor.namePlaceholder')"
           :invalid="nameError !== ''"
           autofocus
         />
@@ -119,15 +122,15 @@ async function browseImage() {
       </div>
 
       <div class="field">
-        <label class="field-label" for="app-exe">可执行文件</label>
+        <label class="field-label" for="app-exe">{{ t('editor.executable') }}</label>
         <div class="field-row">
           <Input
             id="app-exe"
             v-model="form.executablePath"
             class="grow"
-            placeholder="选择或粘贴游戏的 exe 路径"
+            :placeholder="t('editor.executablePlaceholder')"
           />
-          <Btn @click="browseExecutable">浏览</Btn>
+          <Btn @click="browseExecutable">{{ t('editor.browse') }}</Btn>
         </div>
       </div>
 
@@ -138,31 +141,35 @@ async function browseImage() {
         @click="showMore = !showMore"
       >
         <Icon name="chevron-right" :size="12" />
-        <span>更多选项</span>
-        <span v-if="!showMore" class="disclosure-note">启动参数、工作目录、图标</span>
+        <span>{{ t('editor.moreOptions') }}</span>
+        <span v-if="!showMore" class="disclosure-note">{{ t('editor.moreOptionsHint') }}</span>
       </button>
 
       <template v-if="showMore">
         <div class="field">
-          <label class="field-label" for="app-args">启动参数</label>
-          <Input id="app-args" v-model="form.arguments" placeholder="可选，例如 -force-d3d12" />
+          <label class="field-label" for="app-args">{{ t('editor.arguments') }}</label>
+          <Input
+            id="app-args"
+            v-model="form.arguments"
+            :placeholder="t('editor.argumentsPlaceholder')"
+          />
         </div>
 
         <div class="field">
-          <label class="field-label" for="app-cwd">工作目录</label>
+          <label class="field-label" for="app-cwd">{{ t('editor.workingDirectory') }}</label>
           <div class="field-row">
             <Input
               id="app-cwd"
               v-model="form.workingDirectory"
               class="grow"
-              placeholder="可选，默认 exe 所在目录"
+              :placeholder="t('editor.workingDirectoryPlaceholder')"
             />
-            <Btn @click="browseFolder">浏览</Btn>
+            <Btn @click="browseFolder">{{ t('editor.browse') }}</Btn>
           </div>
         </div>
 
         <div class="field">
-          <label class="field-label" for="app-icon">图标</label>
+          <label class="field-label" for="app-icon">{{ t('editor.icon') }}</label>
           <div class="field-row">
             <span class="icon-preview">
               <img v-if="iconPreview" :src="iconPreview" alt="" />
@@ -172,22 +179,22 @@ async function browseImage() {
               id="app-icon"
               v-model="form.iconPath"
               class="grow"
-              placeholder="可选，png / ico 图片路径"
+              :placeholder="t('editor.iconPlaceholder')"
             />
-            <Btn @click="browseImage">浏览</Btn>
+            <Btn @click="browseImage">{{ t('editor.browse') }}</Btn>
           </div>
-          <span class="field-hint">留空时用名称首字。</span>
+          <span class="field-hint">{{ t('editor.iconHint') }}</span>
         </div>
       </template>
     </div>
 
     <template #footer>
       <Btn v-if="!isNew" variant="danger" @click="emit('delete', app?.name ?? form.name)">
-        移除
+        {{ t('editor.remove') }}
       </Btn>
       <span class="spacer" />
-      <Btn @click="emit('update:visible', false)">取消</Btn>
-      <Btn variant="primary" :disabled="!canSave" @click="save">保存</Btn>
+      <Btn @click="emit('update:visible', false)">{{ t('common.cancel') }}</Btn>
+      <Btn variant="primary" :disabled="!canSave" @click="save">{{ t('common.save') }}</Btn>
     </template>
   </ModalDialog>
 </template>

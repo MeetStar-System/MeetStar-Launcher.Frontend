@@ -1,20 +1,32 @@
 /** 展示层的格式化：路径拆分与相对时间，供侧栏、详情页共用 */
 
+import { i18n } from './i18n'
+
+/**
+ * 模块级的取词入口：这些函数在模板之外被调用，拿不到组件里的 useI18n。
+ * 走全局 composer，语言切换后下一次调用就跟着变。
+ */
+function translate(key: string, named?: Record<string, unknown>, plural?: number): string {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const t = i18n.global.t as any
+  return plural === undefined ? t(key, named ?? {}) : t(key, named ?? {}, plural)
+}
+
 export function relativeTime(at: number, now = Date.now()): string {
   const minutes = Math.round((now - at) / 60000)
-  if (minutes < 1) return '刚刚'
-  if (minutes < 60) return `${minutes} 分钟前`
+  if (minutes < 1) return translate('format.justNow')
+  if (minutes < 60) return translate('format.minutesAgo', { count: minutes }, minutes)
   const hours = Math.round(minutes / 60)
-  if (hours < 24) return `${hours} 小时前`
+  if (hours < 24) return translate('format.hoursAgo', { count: hours }, hours)
   const days = Math.round(hours / 24)
-  if (days === 1) return '昨天'
-  if (days < 30) return `${days} 天前`
-  return new Date(at).toLocaleDateString('zh-CN')
+  if (days === 1) return translate('format.yesterday')
+  if (days < 30) return translate('format.daysAgo', { count: days }, days)
+  return new Date(at).toLocaleDateString(i18n.global.locale.value)
 }
 
 /** 「2026/11/28 14:32」这种完整时刻，用于启动记录 */
 export function absoluteTime(at: number): string {
-  return new Date(at).toLocaleString('zh-CN', {
+  return new Date(at).toLocaleString(i18n.global.locale.value, {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',

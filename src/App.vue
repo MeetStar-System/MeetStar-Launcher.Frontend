@@ -1,15 +1,32 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { NConfigProvider } from 'naive-ui'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { NConfigProvider, enUS as naiveEnUS, zhCN as naiveZhCN, dateEnUS, dateZhCN } from 'naive-ui'
+import { useI18n } from 'vue-i18n'
 import { createThemeOverrides } from './theme'
+import { coverFor } from './game-covers'
+import { requestArtwork } from './artwork'
+import { requestGameVersion } from './game-version'
+import { applyAccent, readAccent, writeAccent } from './appearance'
+import {
+  MAX_WALLPAPER_BYTES,
+  clearWallpaper,
+  loadWallpaper,
+  readBackground,
+  saveWallpaper,
+  writeBackground,
+  type BackgroundSettings,
+} from './wallpaper'
+import { clearHomeCopy, readHomeCopy, writeHomeCopy, type HomeCopy } from './home-copy'
+import { readSelectedGame, writeSelectedGame } from './selected-game'
 import TitleBar from './components/TitleBar.vue'
 import Sidebar from './components/Sidebar.vue'
-import GameDetail from './components/GameDetail.vue'
+import GameFolder from './components/GameFolder.vue'
+import LibraryView from './components/LibraryView.vue'
 import SettingsView from './components/SettingsView.vue'
 import AccountView from './components/AccountView.vue'
-import StatusBar from './components/StatusBar.vue'
 import AppEditDialog from './components/AppEditDialog.vue'
 import Btn from './components/ui/Btn.vue'
+import Icon from './components/ui/Icon.vue'
 import Menu from './components/ui/Menu.vue'
 import ModalDialog from './components/ui/ModalDialog.vue'
 import ToastHost from './components/ui/ToastHost.vue'
@@ -36,12 +53,21 @@ import { isModuleAvailable, MODULE_ACCOUNTS } from './api/modules'
 import type { LauncherApp } from './types'
 
 type LaunchEvent = { name: string; at: number }
-type View = 'library' | 'settings'
+// library 是首页（选中游戏后同一页切背景与启动按钮）；collection 是独立的游戏库网格，两者互斥
+type View = 'library' | 'collection' | 'settings'
+
+const { t, locale } = useI18n()
+
+/** naive-ui 自己的文案（日期、空状态、分页…）跟随界面语言，别让它们停在英文 */
+const naiveLocale = computed(() => (locale.value === 'zh-CN' ? naiveZhCN : naiveEnUS))
+const naiveDateLocale = computed(() => (locale.value === 'zh-CN' ? dateZhCN : dateEnUS))
 
 const apps = ref<LauncherApp[]>([])
 const desktop = isDesktop()
 const view = ref<View>('library')
 const selectedName = ref<string | null>(null)
+/** 宿主窗口是否在前台：失焦时把标题栏、侧栏和主视觉压暗一档 */
+const windowFocused = ref(true)
 
 const dialogVisible = ref(false)
 const editing = ref<LauncherApp | null>(null)
@@ -54,12 +80,38 @@ const accountOpen = ref(false)
 const scanning = ref(false)
 
 const account = ref<AccountState | null>(null)
-const accountLabel = ref('登录账户')
+/**
+ * 标题栏文案：未登录与模块不可用时直接显示在按钮里；登录后按钮只留头像，
+ * 昵称退到 tooltip 与无障碍名称，邮箱在任何一处都不出现。
+ * 固定状态存 key（切换语言时跟着变），登录后的名字存原文——存成字符串会让
+ * 切成英文后的标题栏一直停在中文。
+ */
+const accountLabelSource = ref<{ key: 'signIn' | 'signedIn' | 'unavailable' } | { text: string }>({
+  key: 'signIn',
+})
+const accountLabel = computed(() =>
+  'text' in accountLabelSource.value
+    ? accountLabelSource.value.text
+    : t(`titlebar.${accountLabelSource.value.key}`),
+)
+/**
+ * 悬停提示。登录后按钮只剩头像，这里是唯一能读出「当前是哪个账户」的文字出口：
+ * 有昵称就给昵称，没有昵称退回中性的「账户」，邮箱与「已登录」都不出现在这里。
+ */
+const accountTip = computed(() =>
+  'text' in accountLabelSource.value ? accountLabelSource.value.text : t('titlebar.account'),
+)
+/** 头像取自邮箱哈希；与文案分开存，昵称为空时头像仍然成立 */
+const accountEmail = ref<string | null>(null)
+const accountSignedIn = computed(() => account.value?.signedIn === true)
 const accountAvailable = ref(true)
 
 const configPath = ref('')
 
-/** 正在启动的游戏名：侧栏行与详情按钮据此进入忙碌态，并忽略重复点击 */
+/** 侧栏实例：只用来在主区被点击时调 collapse() */
+const sidebarRef = ref<InstanceType<typeof Sidebar> | null>(null)
+
+/** 正在启动的游戏名：侧栏行与首页启动按钮据此进入忙碌态，并忽略重复点击 */
 const launching = ref<string | null>(null)
 
 /* ── 启动记录：宿主没有运行状态通道，前端自己记一份启动时刻 ── */
@@ -71,63 +123,164 @@ const launches = ref<LaunchEvent[]>(readLaunches())
 
 const THEME_KEY = 'meetstar.theme'
 const MATERIAL_KEY = 'meetstar.material'
+const SCAN_ON_START_KEY = 'meetstar.scanOnStart'
 type Theme = 'light' | 'dark'
 type Material = 'acrylic' | 'frosted' | 'solid'
 
 const theme = ref<Theme>(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
 const material = ref<Material>(readMaterial())
+const accent = ref(readAccent())
+const background = ref<BackgroundSettings>(readBackground())
+const homeCopy = ref<HomeCopy>(readHomeCopy())
+const scanOnStart = ref(readScanOnStart())
+/** 背景图的 object URL：图片本身在 IndexedDB，这里只留当前会话可用的地址 */
+const wallpaperUrl = ref<string | null>(null)
+let wallpaperObjectUrl: string | null = null
+/** 选中游戏的 Steam 库横版背景图（data URL）；加载失败保持 null，回退封面 */
+const heroArtwork = ref<string | null>(null)
+let artworkRequest = 0
+/** 选中游戏安装目录声明的版本号；没有元数据时保持 null，首页不显示版本行 */
+const gameVersion = ref<string | null>(null)
+let versionRequest = 0
 
 /** naive-ui 的颜色要在 JS 里解析，所以按明暗各给一份具体色值 */
-const nOverrides = computed(() => createThemeOverrides(theme.value))
+const nOverrides = computed(() => createThemeOverrides(theme.value, accent.value))
+
+// 主题色一变就同步内联 CSS 变量；首帧缓存由 index.html 的内联脚本读取
+watch([theme, accent], () => applyAccent(theme.value, accent.value), { immediate: true })
 
 const takenNames = computed(() => apps.value.map((item) => item.name))
-/** 未登录时不显示首字，改用中性的用户图标 */
+/**
+ * 头像图片取不到时显示的首字，只认昵称。昵称为空就交给用户图标：
+ * 「已登录」这类固定文案取首字会显示成「已」，从邮箱取又会把地址带进标题栏。
+ */
 const accountInitial = computed(() =>
-  account.value?.signedIn ? accountLabel.value.trim().charAt(0).toUpperCase() : '',
+  accountSignedIn.value && 'text' in accountLabelSource.value
+    ? accountLabelSource.value.text.trim().charAt(0).toUpperCase()
+    : '',
 )
 
 /** 选中只做精确匹配：没有选中时主区停留在主页字标，不自动挑第一个 */
 const selected = computed(() => apps.value.find((item) => item.name === selectedName.value) ?? null)
 
-const lastSeen = computed(() => {
-  const map: Record<string, number> = {}
-  for (const event of launches.value) {
-    if (!(event.name in map)) map[event.name] = event.at
-  }
-  return map
+/** 首页文字留空时回落到语言包，默认文案仍随界面语言切换 */
+const homeTitle = computed(() => homeCopy.value.title || t('home.title'))
+const homeTagline = computed(() => homeCopy.value.tagline || t('home.tagline'))
+
+/**
+ * 切换游戏或界面语言时换背景图；动画期间不用旧图，先清空再等请求。
+ * 请求带序号，快速连点时只接受最后一次的结果。
+ */
+watch(
+  [() => selected.value?.executablePath ?? null, locale],
+  async ([executablePath]) => {
+    const request = ++artworkRequest
+    heroArtwork.value = null
+    if (!desktop || !executablePath) return
+
+    const dataUrl = await requestArtwork(executablePath, locale.value)
+    if (request === artworkRequest) heroArtwork.value = dataUrl
+  },
+  { immediate: true },
+)
+
+const hasWallpaper = computed(() => background.value.kind === 'image' && !!wallpaperUrl.value)
+
+/** 版本串统一带 v 前缀：EU4 的 rawVersion 自带 v，HoI4 的不带 */
+const gameVersionLabel = computed(() => {
+  const version = gameVersion.value
+  if (!version) return null
+  return /^v/i.test(version) ? version : `v${version}`
 })
 
-const selectedHistory = computed(() => {
-  const name = selected.value?.name
-  if (!name) return []
-  return launches.value.filter((event) => event.name === name).map((event) => event.at)
+/**
+ * 版本与背景图分开取：版本来自安装目录的静态文件，不依赖 Steam；
+ * 序号保证快速切换时只接受最后一次结果。
+ */
+watch(
+  () => selected.value?.executablePath ?? null,
+  async (executablePath) => {
+    const request = ++versionRequest
+    gameVersion.value = null
+    if (!desktop || !executablePath) return
+
+    const version = await requestGameVersion(executablePath)
+    if (request === versionRequest) gameVersion.value = version
+  },
+  { immediate: true },
+)
+
+/** 游戏封面只在首页生效：切到游戏库或设置时仍用自定义背景 */
+const gameCover = computed(() =>
+  view.value === 'library' && selected.value ? coverFor(selected.value.name) : null,
+)
+
+/** 横版库背景图只在首页生效；切到设置或游戏库时不抢自定义背景 */
+const heroImage = computed(() =>
+  view.value === 'library' && heroArtwork.value ? heroArtwork.value : null,
+)
+
+/** 自定义背景优先，其次 Steam 横版图，最后竖版封面 */
+const backdropImage = computed(() => {
+  if (hasWallpaper.value) return wallpaperUrl.value
+  return heroImage.value ?? gameCover.value
 })
 
-const recentOthers = computed(() => {
-  const seen = new Set<string>()
-  const list: { app: LauncherApp; at: number }[] = []
-  for (const event of launches.value) {
-    if (event.name === selected.value?.name || seen.has(event.name)) continue
-    const app = apps.value.find((item) => item.name === event.name)
-    if (!app) continue
-    seen.add(event.name)
-    list.push({ app, at: event.at })
-    if (list.length === 4) break
-  }
-  return list
-})
+const hasBackdrop = computed(() => !!backdropImage.value)
 
-const menuItems: MenuItem[] = [
-  { id: 'launch', label: '开始游戏', icon: 'player-play-filled' },
-  { id: 'edit', label: '编辑', icon: 'pencil' },
-  { id: 'delete', label: '从列表移除', icon: 'trash', danger: true, separatorBefore: true },
-]
+/**
+ * 没有横版图时封面仍会铺满整屏，但竖版封面裁切后就是一张放大的卡牌；
+ * 给回退封面固定加模糊，把它当环境色块，卡牌本身仍留在左下角。
+ */
+const GAME_COVER_DIM = 0.55
+const HERO_DIM = 0.18
+const COVER_FALLBACK_BLUR = 18
+
+const usingCoverFallback = computed(
+  () => !hasWallpaper.value && !heroImage.value && !!gameCover.value,
+)
+
+const backdropStyle = computed(() => ({
+  '--wallpaper-image': backdropImage.value ? `url("${backdropImage.value}")` : 'none',
+  '--wallpaper-dim': String(
+    hasWallpaper.value
+      ? background.value.dim / 100
+      : usingCoverFallback.value
+        ? GAME_COVER_DIM
+        : HERO_DIM,
+  ),
+  '--wallpaper-blur': hasWallpaper.value
+    ? `${background.value.blur}px`
+    : usingCoverFallback.value
+      ? `${COVER_FALLBACK_BLUR}px`
+      : '0px',
+}))
+
+const selectedBusy = computed(
+  () => selected.value !== null && launching.value === selected.value.name,
+)
+
+const menuItems = computed<MenuItem[]>(() => [
+  { id: 'launch', label: t('menu.launch'), icon: 'player-play-filled' },
+  { id: 'edit', label: t('menu.edit'), icon: 'pencil' },
+  { id: 'delete', label: t('menu.remove'), icon: 'trash', danger: true, separatorBefore: true },
+])
 
 onMounted(async () => {
   window.addEventListener('keydown', onGlobalKey)
+  window.addEventListener('focus', onWindowFocus)
+  window.addEventListener('blur', onWindowBlur)
+  window.addEventListener('pointermove', onWindowFocus, { passive: true })
+  window.addEventListener('pointerdown', onWindowFocus, { passive: true })
 
+  const rememberedSelection = readSelectedGame()
   try {
     apps.value = await loadApps()
+    if (rememberedSelection && apps.value.some((item) => item.name === rememberedSelection)) {
+      selectedName.value = rememberedSelection
+    } else if (rememberedSelection) {
+      writeSelectedGame(null)
+    }
   } catch (error) {
     // 宿主不可用或配置损坏时保持空列表，错误经提示条告知
     notify(errorMessage(error), { dismissible: true })
@@ -142,9 +295,10 @@ onMounted(async () => {
   }
 
   await initializeAccount()
+  void restoreWallpaper()
 
   // 首次进入静默扫描一次：扫到就自动入库，扫不到不打扰
-  if (desktop) void scanGames(false)
+  if (desktop && scanOnStart.value) void scanGames(false)
 })
 
 /**
@@ -167,10 +321,12 @@ async function scanGames(notifyWhenNone = true) {
         notify(errorMessage(error), { dismissible: true })
       }
       notify(
-        fresh.length === 1 ? `已导入「${fresh[0].name}」` : `已导入 ${fresh.length} 款检测到的游戏`,
+        fresh.length === 1
+          ? t('toast.importedOne', { name: fresh[0].name })
+          : t('toast.importedMany', { count: fresh.length }, fresh.length),
       )
     } else if (notifyWhenNone) {
-      notify('没有发现新的游戏')
+      notify(t('toast.noNewGames'))
     }
   } catch (error) {
     notify(errorMessage(error), { dismissible: true })
@@ -180,8 +336,23 @@ async function scanGames(notifyWhenNone = true) {
 }
 
 onBeforeUnmount(() => {
+  artworkRequest++
+  versionRequest++
   window.removeEventListener('keydown', onGlobalKey)
+  window.removeEventListener('focus', onWindowFocus)
+  window.removeEventListener('blur', onWindowBlur)
+  window.removeEventListener('pointermove', onWindowFocus)
+  window.removeEventListener('pointerdown', onWindowFocus)
+  if (wallpaperObjectUrl) URL.revokeObjectURL(wallpaperObjectUrl)
 })
+
+function onWindowFocus() {
+  windowFocused.value = true
+}
+
+function onWindowBlur() {
+  windowFocused.value = false
+}
 
 /**
  * 全局键：都只在「没有浮层、焦点不在输入框」时生效，
@@ -196,6 +367,9 @@ function onGlobalKey(event: KeyboardEvent) {
   }
 
   if (dialogVisible.value || pendingDelete.value || menu.value) return
+
+  // 游戏库是网格而不是列表：没有选中项可换，Enter 也不该启动上一次选中的游戏
+  if (view.value === 'collection') return
 
   const focusIdle = document.activeElement === null || document.activeElement === document.body
   if (!focusIdle) return
@@ -228,13 +402,23 @@ function stepSelection(step: number) {
 
 function onSelect(name: string) {
   selectedName.value = name
+  writeSelectedGame(name)
   view.value = 'library'
 }
 
-/** 回到首页：清掉选中即显示空白主页字标 */
+/** 从其他页回首页时保留选中；已经在首页时再点一次则清掉选中，回到空白主页 */
 function goHome() {
-  selectedName.value = null
+  if (view.value === 'library' && selectedName.value) {
+    selectedName.value = null
+    writeSelectedGame(null)
+    return
+  }
   view.value = 'library'
+}
+
+/** 点主区任意位置收回展开的侧栏；侧栏内部与浮层（抽屉、弹窗）不经过这里 */
+function collapseSidebar() {
+  sidebarRef.value?.collapse()
 }
 
 function launchSelected() {
@@ -242,14 +426,12 @@ function launchSelected() {
   if (app) void onLaunch(app)
 }
 
-function editSelected() {
+/** 首页选中游戏后右键打开同一套菜单：编辑与移除不必再占一个常驻按钮 */
+function onHomeContextMenu(event: MouseEvent) {
   const app = selected.value
-  if (app) openEdit(app)
-}
-
-function onDetailMenu(x: number, y: number) {
-  const app = selected.value
-  if (app) openMenu(app, x, y)
+  if (!app) return
+  event.preventDefault()
+  openMenu(app, event.clientX, event.clientY)
 }
 
 /**
@@ -269,14 +451,15 @@ async function initializeAccount() {
       remembered: true,
       rememberedEmail: cache.rememberedEmail,
     }
-    accountLabel.value =
-      cache.profile?.displayName || cache.profile?.email || cache.rememberedEmail || '已登录'
+    const name = cache.profile?.displayName
+    accountLabelSource.value = name ? { text: name } : { key: 'signedIn' }
+    accountEmail.value = cache.profile?.email ?? cache.rememberedEmail ?? null
   }
 
   if (!(await isModuleAvailable(MODULE_ACCOUNTS))) {
     if (!cache?.signedIn) {
       accountAvailable.value = false
-      accountLabel.value = '账户不可用'
+      accountLabelSource.value = { key: 'unavailable' }
     }
     return
   }
@@ -284,11 +467,19 @@ async function initializeAccount() {
   try {
     account.value = (await restoreAccount()) ?? (await getAccountState())
     // 宿主说没登录就以宿主为准，别让缓存摆出一个假头像
-    if (!account.value?.signedIn) accountLabel.value = '登录账户'
+    if (!account.value?.signedIn) {
+      accountLabelSource.value = { key: 'signIn' }
+      accountEmail.value = null
+    } else if (!accountEmail.value) {
+      // 首启没有缓存：用宿主记住的登录邮箱拼头像，不为一个头像再发一次 profile 请求
+      accountEmail.value = account.value.rememberedEmail
+      // 缓存缺席时也没有昵称，文案从「登录账户」纠正为「已登录」，与真实登录态一致
+      if (!('text' in accountLabelSource.value)) accountLabelSource.value = { key: 'signedIn' }
+    }
   } catch (error) {
     if (isAccountUnavailable(error)) {
       accountAvailable.value = false
-      if (!cache?.signedIn) accountLabel.value = '账户不可用'
+      if (!cache?.signedIn) accountLabelSource.value = { key: 'unavailable' }
       return
     }
     console.warn('恢复登录状态失败', error)
@@ -299,12 +490,14 @@ async function initializeAccount() {
 function onAccountChanged(state: AccountState | null) {
   account.value = state
   if (!state?.signedIn) {
-    accountLabel.value = '登录账户'
+    accountLabelSource.value = { key: 'signIn' }
+    accountEmail.value = null
     return
   }
   const cache = readAccountCache()
-  accountLabel.value =
-    cache?.profile?.displayName || cache?.profile?.email || state.rememberedEmail || '已登录'
+  const name = cache?.profile?.displayName
+  accountLabelSource.value = name ? { text: name } : { key: 'signedIn' }
+  accountEmail.value = cache?.profile?.email ?? state.rememberedEmail ?? null
 }
 
 function openEdit(app: LauncherApp) {
@@ -324,9 +517,10 @@ async function onSave(app: LauncherApp) {
   try {
     await saveApps(apps.value)
     selectedName.value = app.name
+    writeSelectedGame(app.name)
     view.value = 'library'
     dialogVisible.value = false
-    notify('已保存')
+    notify(t('toast.saved'))
   } catch (error) {
     notify(errorMessage(error), { dismissible: true })
   }
@@ -342,12 +536,15 @@ async function confirmDelete() {
   if (!target) return
 
   apps.value = apps.value.filter((item) => item.name !== target.name)
-  if (selectedName.value === target.name) selectedName.value = null
+  if (selectedName.value === target.name) {
+    selectedName.value = null
+    writeSelectedGame(null)
+  }
 
   try {
     await saveApps(apps.value)
     dialogVisible.value = false
-    notify('已移除')
+    notify(t('toast.removed'))
   } catch (error) {
     notify(errorMessage(error), { dismissible: true })
   }
@@ -415,6 +612,87 @@ function readMaterial(): Material {
   return value === 'frosted' || value === 'solid' ? value : 'acrylic'
 }
 
+function setAccent(value: string) {
+  accent.value = writeAccent(value)
+}
+
+function setBackground(next: BackgroundSettings) {
+  background.value = writeBackground(next)
+}
+
+function setHomeCopy(patch: Partial<HomeCopy>) {
+  homeCopy.value = writeHomeCopy({ ...homeCopy.value, ...patch })
+}
+
+function resetHomeCopy() {
+  clearHomeCopy()
+  homeCopy.value = { title: '', tagline: '' }
+}
+
+function setScanOnStart(value: boolean) {
+  scanOnStart.value = value
+  try {
+    localStorage.setItem(SCAN_ON_START_KEY, value ? '1' : '0')
+  } catch {
+    // 记不住只影响下次启动
+  }
+}
+
+function readScanOnStart(): boolean {
+  try {
+    return localStorage.getItem(SCAN_ON_START_KEY) !== '0'
+  } catch {
+    return true
+  }
+}
+
+function setWallpaperUrl(blob: Blob | null) {
+  if (wallpaperObjectUrl) {
+    URL.revokeObjectURL(wallpaperObjectUrl)
+    wallpaperObjectUrl = null
+  }
+  wallpaperUrl.value = blob ? URL.createObjectURL(blob) : null
+  wallpaperObjectUrl = wallpaperUrl.value
+}
+
+async function restoreWallpaper() {
+  try {
+    const blob = await loadWallpaper()
+    if (blob) setWallpaperUrl(blob)
+  } catch (error) {
+    console.warn('读取自定义背景失败', error)
+  }
+}
+
+async function onBackgroundFile(file: File) {
+  if (file.type && !file.type.startsWith('image/')) {
+    notify(t('settings.background.invalid'))
+    return
+  }
+  if (file.size > MAX_WALLPAPER_BYTES) {
+    notify(t('settings.background.tooLarge'))
+    return
+  }
+  try {
+    await saveWallpaper(file)
+    setWallpaperUrl(file)
+    background.value = writeBackground({ ...background.value, kind: 'image' })
+  } catch (error) {
+    console.warn('保存自定义背景失败', error)
+    notify(t('settings.background.saveFailed'))
+  }
+}
+
+async function removeBackground() {
+  try {
+    await clearWallpaper()
+  } catch (error) {
+    console.warn('清除自定义背景失败', error)
+  }
+  setWallpaperUrl(null)
+  background.value = writeBackground({ ...background.value, kind: 'grid' })
+}
+
 function readLaunches(): LaunchEvent[] {
   try {
     const raw = localStorage.getItem(LAUNCH_KEY)
@@ -454,81 +732,156 @@ function recordLaunch(name: string) {
 
 function errorMessage(error: unknown): string {
   if (error instanceof IpcError) {
-    return error.code === 'EXECUTABLE_NOT_FOUND'
-      ? '可执行文件不存在，请检查游戏配置'
-      : error.message
+    return error.code === 'EXECUTABLE_NOT_FOUND' ? t('error.executableNotFound') : error.message
   }
-  return '操作失败'
+  return t('error.actionFailed')
 }
 </script>
 
 <template>
-  <NConfigProvider abstract :theme-overrides="nOverrides">
-    <div class="window">
-      <div class="backdrop" />
+  <NConfigProvider
+    abstract
+    :theme-overrides="nOverrides"
+    :locale="naiveLocale"
+    :date-locale="naiveDateLocale"
+  >
+    <div
+      class="window"
+      :class="{
+        'is-inactive': !windowFocused,
+      }"
+    >
+      <div class="backdrop" :class="{ 'has-backdrop': hasBackdrop }" :style="backdropStyle">
+        <div v-if="heroImage && !hasWallpaper" class="backdrop-wallpaper-ambient" />
+        <div
+          v-if="hasBackdrop"
+          class="backdrop-wallpaper"
+          :class="{ 'is-hero': !!heroImage && !hasWallpaper }"
+        />
+        <div v-if="hasBackdrop" class="backdrop-shade" />
+        <div v-if="heroImage && !hasWallpaper" class="backdrop-edge" />
+      </div>
 
       <TitleBar
         :account-label="accountLabel"
+        :account-tip="accountTip"
         :account-available="accountAvailable"
+        :account-signed-in="accountSignedIn"
+        :account-email="accountEmail"
         :account-initial="accountInitial"
         :account-active="accountOpen"
+        :theme="theme"
         @account="accountOpen = !accountOpen"
+        @toggle-theme="setTheme(theme === 'light' ? 'dark' : 'light')"
       />
 
       <div class="body">
         <Sidebar
-          :apps="apps"
-          :selected="view === 'library' ? (selected?.name ?? null) : null"
-          :launching="launching"
-          :last-seen="lastSeen"
-          :home-active="view === 'library' && !selected"
+          ref="sidebarRef"
+          :home-active="view === 'library'"
+          :collection-active="view === 'collection'"
           :settings-active="view === 'settings'"
           @home="goHome"
-          @select="onSelect"
+          @collection="view = 'collection'"
           @settings="view = 'settings'"
         />
 
-        <main class="main">
+        <main class="main" @click="collapseSidebar">
           <SettingsView
             v-if="view === 'settings'"
             :theme="theme"
             :material="material"
+            :accent="accent"
+            :background="background"
+            :wallpaper-url="wallpaperUrl"
+            :home-title="homeCopy.title"
+            :home-tagline="homeCopy.tagline"
             :config-path="configPath"
             :desktop="desktop"
             :scanning="scanning"
+            :game-count="apps.length"
+            :scan-on-start="scanOnStart"
             @update:theme="setTheme"
             @update:material="setMaterial"
+            @update:accent="setAccent"
+            @update:background="setBackground"
+            @update:home-title="setHomeCopy({ title: $event })"
+            @update:home-tagline="setHomeCopy({ tagline: $event })"
+            @reset-home-copy="resetHomeCopy"
+            @update:scan-on-start="setScanOnStart"
             @open-folder="openConfigFolder()"
+            @scan="scanGames()"
+            @background-file="onBackgroundFile"
+            @remove-background="removeBackground"
+          />
+
+          <LibraryView
+            v-else-if="view === 'collection'"
+            :apps="apps"
+            :scanning="scanning"
+            :desktop="desktop"
+            @select="onSelect"
             @scan="scanGames()"
           />
 
-          <GameDetail
-            v-else-if="selected"
-            :key="selected.name"
-            :app="selected"
-            :launching="launching"
-            :history="selectedHistory"
-            :recent="recentOthers"
-            @launch="launchSelected"
-            @edit="editSelected"
-            @menu="onDetailMenu"
-            @select="onSelect"
-          />
-
-          <div v-else class="home">
+          <div
+            v-else
+            class="home"
+            :class="{ 'on-backdrop': hasBackdrop }"
+            @contextmenu="onHomeContextMenu"
+          >
+            <div v-if="hasBackdrop" class="home-scrim" aria-hidden="true" />
             <div class="home-mark rise">
               <span class="home-star" aria-hidden="true" />
-              <h1>MeetStar Launcher</h1>
+              <h1>{{ homeTitle }}</h1>
+              <p class="home-tagline">{{ homeTagline }}</p>
+            </div>
+            <GameFolder
+              v-if="apps.length"
+              :apps="apps"
+              :selected-name="selected?.name ?? null"
+              @select="onSelect"
+              @more="view = 'collection'"
+            />
+            <div v-if="selected" class="home-launch">
+              <Btn
+                variant="primary"
+                size="lg"
+                class="home-launch-btn"
+                :disabled="launching !== null"
+                :aria-busy="selectedBusy"
+                :title="t('home.launchNamed', { name: selected?.name ?? '' })"
+                :aria-label="t('home.launchNamed', { name: selected?.name ?? '' })"
+                @click="launchSelected"
+              >
+                <Icon
+                  :name="selectedBusy ? 'refresh' : 'player-play-filled'"
+                  :size="selectedBusy ? 15 : 14"
+                  :class="{ 'icon-spin': selectedBusy }"
+                />
+                <span class="home-launch-text">{{
+                  selectedBusy ? t('home.launching') : t('home.launch')
+                }}</span>
+                <span v-if="launching === null" class="home-launch-key" aria-hidden="true"
+                  >Enter</span
+                >
+              </Btn>
             </div>
           </div>
         </main>
+
+        <!-- 侧栏展开时压在主区上的遮蔽罩：点它收起侧栏。
+             显隐与能否接收点击由 main.css 的 :has() 规则决定，这里不判展开状态 -->
+        <div class="sb-scrim" @click="collapseSidebar" />
       </div>
 
-      <StatusBar
-        :count="apps.length"
-        :theme="theme"
-        @toggle-theme="setTheme(theme === 'light' ? 'dark' : 'light')"
-      />
+      <div
+        v-if="view === 'library' && selected && gameVersionLabel"
+        class="home-version"
+        :class="{ 'on-backdrop': hasBackdrop }"
+      >
+        {{ gameVersionLabel }}
+      </div>
 
       <AccountView v-model:open="accountOpen" @changed="onAccountChanged" />
 
@@ -542,17 +895,17 @@ function errorMessage(error: unknown): string {
 
       <ModalDialog
         :open="pendingDelete !== null"
-        title="移除游戏"
+        :title="t('dialog.remove.title')"
         :width="380"
         @close="pendingDelete = null"
       >
         <p style="font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.7">
-          将从库中移除「{{ pendingDelete?.name }}」，不会删除磁盘上的游戏文件。
+          {{ t('dialog.remove.body', { name: pendingDelete?.name ?? '' }) }}
         </p>
         <template #footer>
           <span class="spacer" />
-          <Btn @click="pendingDelete = null">取消</Btn>
-          <Btn variant="danger" @click="confirmDelete">移除</Btn>
+          <Btn @click="pendingDelete = null">{{ t('common.cancel') }}</Btn>
+          <Btn variant="danger" @click="confirmDelete">{{ t('dialog.remove.confirm') }}</Btn>
         </template>
       </ModalDialog>
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { NButton, NInput, NModal, NSpin, NSwitch, NTabPane, NTabs, NTag } from 'naive-ui'
+import { useI18n } from 'vue-i18n'
+import { NButton, NInput, NModal, NSelect, NSpin, NSwitch, NTabPane, NTabs, NTag } from 'naive-ui'
 import { IpcError } from '../api/ipc'
 import {
   beginEpicSignIn,
@@ -38,10 +39,18 @@ import {
   type AccountCache,
 } from '../api/accountCache'
 import { isModuleAvailable, MODULE_ACCOUNTS } from '../api/modules'
+import { countryOptions } from '../countries'
+import EulaDocument from './EulaDocument.vue'
+import Avatar from './ui/Avatar.vue'
 import Icon from './ui/Icon.vue'
 import { notify } from './ui/toast'
 
 const props = defineProps<{ open: boolean }>()
+
+const { t, locale } = useI18n()
+
+/** 国家/地区选择项：名称与排序都交给 Intl，跟随当前界面语言 */
+const countryList = computed(() => countryOptions(locale.value))
 
 const panelEl = ref<HTMLElement | null>(null)
 
@@ -101,16 +110,19 @@ const PLATFORM_GLYPHS: Record<AccountPlatform, string> = {
 
 const displayName = computed(
   () =>
-    profile.value?.displayName || profile.value?.email || rememberedEmail.value || 'Paradox 账户',
+    profile.value?.displayName ||
+    profile.value?.email ||
+    rememberedEmail.value ||
+    t('account.fallbackName'),
 )
 const avatarLetter = computed(() => displayName.value.trim().charAt(0).toUpperCase() || 'P')
 
 const registerError = computed(() => {
   if (registerForm.confirm !== '' && registerForm.password !== registerForm.confirm) {
-    return '两次输入的密码不一致'
+    return t('account.errors.passwordMismatch')
   }
   if (registerForm.password !== '' && registerForm.password.length < 8) {
-    return '密码至少 8 位'
+    return t('account.errors.passwordTooShort')
   }
   return ''
 })
@@ -255,6 +267,8 @@ async function loadAccountData() {
     platformStatuses.value = Object.fromEntries(statuses.map((item) => [item.platform, item]))
     steamGames.value = games
     cachedAt.value = Date.now()
+    // 先落缓存再广播：标题栏文案吃的是缓存里的资料，顺序反了会先看到「已登录」再补上邮箱
+    persist()
     emitState()
   } catch (error) {
     // 会话失效要从登录态退回表单，其他错误只提示
@@ -262,7 +276,7 @@ async function loadAccountData() {
       signedIn.value = false
       dropAccountData()
       clearAccountCache()
-      notify('登录已过期，请重新登录')
+      notify(t('account.errors.sessionExpired'))
       return
     }
     throw error
@@ -319,7 +333,7 @@ async function doSignIn() {
     await signIn(loginForm.email.trim(), loginForm.password, loginForm.remember)
     signedIn.value = true
     loginForm.password = ''
-    notify('已登录')
+    notify(t('account.notice.signedIn'))
     await loadAccountData()
     persist()
   } catch (error) {
@@ -342,7 +356,7 @@ async function doRegister() {
       loyaltyProgram: false,
       partnerAdvertising: false,
     })
-    notify('注册成功，请用该邮箱登录')
+    notify(t('account.notice.registered'))
     loginForm.email = registerForm.email.trim()
     registerForm.password = ''
     registerForm.confirm = ''
@@ -362,7 +376,7 @@ async function doSignOut() {
     signedIn.value = false
     dropAccountData()
     clearAccountCache()
-    notify('已登出')
+    notify(t('account.notice.signedOut'))
   } catch (error) {
     toastError(error)
   } finally {
@@ -377,7 +391,7 @@ async function doUnbind(platform: AccountPlatform) {
     await unbindPlatform(platform)
     bindings.value = await getAccountBindings()
     persist()
-    notify(`已解绑 ${PLATFORM_LABELS[platform]}`)
+    notify(t('account.notice.unbound', { platform: PLATFORM_LABELS[platform] }))
   } catch (error) {
     toastError(error)
   } finally {
@@ -390,7 +404,11 @@ async function doBind(platform: AccountPlatform) {
   // 这里再挡一次，避免程序化调用绕过界面。
   const status = statusOf(platform)
   if (!status?.ready) {
-    notify(status?.reason ?? `${PLATFORM_LABELS[platform]} 当前不可用`, { dismissible: true })
+    notify(
+      status?.reason ??
+        t('account.notice.platformUnavailable', { platform: PLATFORM_LABELS[platform] }),
+      { dismissible: true },
+    )
     return
   }
   if (busy.value) return
@@ -408,7 +426,7 @@ async function doBind(platform: AccountPlatform) {
     await bindPlatform(platform, ticket)
     bindings.value = await getAccountBindings()
     persist()
-    notify(`已绑定 ${PLATFORM_LABELS[platform]}`)
+    notify(t('account.notice.bound', { platform: PLATFORM_LABELS[platform] }))
   } catch (error) {
     toastError(error)
   } finally {
@@ -441,10 +459,10 @@ function startEpicPolling() {
         epicDialogVisible.value = false
         bindings.value = await getAccountBindings()
         persist()
-        notify('已绑定 Epic Games')
+        notify(t('account.notice.epicBound'))
       } else if (status.state === 'failed') {
         stopEpicPolling()
-        epicMessage.value = status.message ?? 'Epic 授权失败'
+        epicMessage.value = status.message ?? t('account.epic.failed')
       }
     } catch {
       // 轮询偶发失败不打断：下一拍再试
@@ -483,7 +501,9 @@ async function toggleNewsletter(value: boolean) {
   try {
     await setNewsletterStatus(value)
     persist()
-    notify(value ? '已订阅产品邮件' : '已取消订阅')
+    notify(
+      value ? t('account.notice.newsletterSubscribed') : t('account.notice.newsletterUnsubscribed'),
+    )
   } catch (error) {
     newsletter.value = previous
     toastError(error)
@@ -506,24 +526,24 @@ function toastError(error: unknown) {
 }
 
 function accountErrorMessage(error: unknown): string {
-  if (!(error instanceof IpcError)) return '操作失败'
+  if (!(error instanceof IpcError)) return t('error.actionFailed')
   switch (error.code) {
     case 'ACCOUNT_UNAVAILABLE':
-      return '当前构建未包含账户模块'
+      return t('account.errors.unavailable')
     case 'ACCOUNT_INVALID_CREDENTIALS':
-      return '邮箱或密码不正确'
+      return t('account.errors.invalidCredentials')
     case 'ACCOUNT_SESSION_EXPIRED':
-      return '登录已过期，请重新登录'
+      return t('account.errors.sessionExpired')
     case 'ACCOUNT_NETWORK':
-      return '网络不可用，请检查连接后重试'
+      return t('account.errors.network')
     case 'ACCOUNT_VERIFICATION_REQUIRED':
-      return '该账户需要额外验证，请先在 Paradox 官网完成验证'
+      return t('account.errors.verificationRequired')
     case 'ACCOUNT_UNSUPPORTED':
-      return error.message || '当前环境不支持该操作'
+      return error.message || t('account.errors.unsupported')
     case 'ACCOUNT_STORAGE':
-      return '本地登录状态读写失败'
+      return t('account.errors.storage')
     default:
-      return error.message || '操作失败'
+      return error.message || t('error.actionFailed')
   }
 }
 </script>
@@ -532,10 +552,21 @@ function accountErrorMessage(error: unknown): string {
   <div class="drawer-root" :class="{ open }" :inert="!open">
     <div class="drawer-scrim" @click="requestClose" />
 
-    <aside ref="panelEl" class="drawer" role="dialog" aria-label="账户" tabindex="-1">
+    <aside
+      ref="panelEl"
+      class="drawer"
+      role="dialog"
+      :aria-label="t('account.title')"
+      tabindex="-1"
+    >
       <header class="drawer-head">
-        <h2 class="drawer-title">账户</h2>
-        <button type="button" class="icon-btn" aria-label="关闭" @click="requestClose">
+        <h2 class="drawer-title">{{ t('account.title') }}</h2>
+        <button
+          type="button"
+          class="icon-btn"
+          :aria-label="t('common.close')"
+          @click="requestClose"
+        >
           <Icon name="x" :size="15" />
         </button>
       </header>
@@ -545,13 +576,13 @@ function accountErrorMessage(error: unknown): string {
       </div>
 
       <p v-else-if="unavailable" class="notice">
-        当前构建未包含账户模块，登录与账户管理不可用。启动器的其他功能不受影响。
+        {{ t('account.unavailable') }}
       </p>
 
       <!-- 已登录 -->
       <div v-else-if="signedIn" class="page-body">
         <div class="profile surface">
-          <span class="avatar-lg">{{ avatarLetter }}</span>
+          <Avatar :email="profile?.email || rememberedEmail" :letter="avatarLetter" :size="40" />
           <div class="profile-text">
             <span class="profile-name">{{ displayName }}</span>
             <span class="profile-mail">{{ profile?.email || rememberedEmail || '—' }}</span>
@@ -560,7 +591,7 @@ function accountErrorMessage(error: unknown): string {
         </div>
 
         <section class="block">
-          <h3 class="section-label">第三方绑定</h3>
+          <h3 class="section-label">{{ t('account.bindings.title') }}</h3>
           <div class="rows">
             <div v-for="item in bindings" :key="item.platform" class="row-wrap">
               <div class="row">
@@ -570,8 +601,8 @@ function accountErrorMessage(error: unknown): string {
                   <div class="row-sub" :class="{ warn: !item.linked }">
                     {{
                       item.linked
-                        ? `已绑定 ${item.platformUserId ?? ''}`
-                        : (statusOf(item.platform)?.reason ?? '未绑定')
+                        ? t('account.bindings.linked', { id: item.platformUserId ?? '' })
+                        : (statusOf(item.platform)?.reason ?? t('account.bindings.unlinked'))
                     }}
                   </div>
                 </div>
@@ -581,7 +612,7 @@ function accountErrorMessage(error: unknown): string {
                   :disabled="busy"
                   @click="doUnbind(item.platform)"
                 >
-                  解绑
+                  {{ t('account.bindings.unbind') }}
                 </NButton>
                 <NButton
                   v-else
@@ -591,7 +622,7 @@ function accountErrorMessage(error: unknown): string {
                   :disabled="busy || bindBlocked(item.platform)"
                   @click="doBind(item.platform)"
                 >
-                  绑定
+                  {{ t('account.bindings.bind') }}
                 </NButton>
               </div>
 
@@ -599,7 +630,7 @@ function accountErrorMessage(error: unknown): string {
                 v-if="item.platform === 'steam' && !item.linked && steamGames.length > 0"
                 class="row-extra"
               >
-                <span class="row-sub">使用：</span>
+                <span class="row-sub">{{ t('account.bindings.steamGame') }}</span>
                 <button
                   v-for="game in steamGames"
                   :key="game.appId"
@@ -613,18 +644,21 @@ function accountErrorMessage(error: unknown): string {
               </div>
             </div>
           </div>
-          <p class="note">
-            Steam 用本机客户端与已安装游戏的 AppId 取票据；Epic 在浏览器完成设备码授权后自动绑定。
-          </p>
         </section>
 
         <section class="block">
-          <h3 class="section-label">邮件订阅</h3>
+          <h3 class="section-label">{{ t('account.newsletter.title') }}</h3>
           <div class="rows">
             <div class="row">
               <div class="row-body">
-                <div class="row-title">Paradox 产品邮件</div>
-                <div class="row-sub">{{ newsletter ? '已订阅' : '未订阅' }}</div>
+                <div class="row-title">{{ t('account.newsletter.label') }}</div>
+                <div class="row-sub">
+                  {{
+                    newsletter
+                      ? t('account.newsletter.subscribed')
+                      : t('account.newsletter.unsubscribed')
+                  }}
+                </div>
               </div>
               <NSwitch
                 :value="newsletter"
@@ -637,16 +671,20 @@ function accountErrorMessage(error: unknown): string {
         </section>
 
         <section class="block">
-          <h3 class="section-label">协议与账户</h3>
+          <h3 class="section-label">{{ t('account.legal.title') }}</h3>
           <div class="rows">
             <button type="button" class="row row-button" @click="openEula">
               <span class="brand-glyph"><Icon name="shield" :size="14" /></span>
-              <span class="row-body"><span class="row-title">用户协议</span></span>
+              <span class="row-body">
+                <span class="row-title">{{ t('account.legal.eula') }}</span>
+              </span>
               <Icon name="chevron-right" :size="13" />
             </button>
             <button type="button" class="row row-button" :disabled="busy" @click="doSignOut">
               <span class="brand-glyph"><Icon name="user" :size="14" /></span>
-              <span class="row-body"><span class="row-title">退出登录</span></span>
+              <span class="row-body">
+                <span class="row-title">{{ t('account.actions.signOut') }}</span>
+              </span>
             </button>
           </div>
         </section>
@@ -655,10 +693,10 @@ function accountErrorMessage(error: unknown): string {
       <!-- 未登录 -->
       <div v-else class="page-body narrow">
         <NTabs v-model:value="tab" type="line" size="small" animated>
-          <NTabPane name="signIn" tab="登录">
+          <NTabPane name="signIn" :tab="t('account.tabs.signIn')">
             <div class="form">
               <div class="field">
-                <label class="field-label" for="login-email">邮箱</label>
+                <label class="field-label" for="login-email">{{ t('account.fields.email') }}</label>
                 <NInput
                   id="login-email"
                   v-model:value="loginForm.email"
@@ -667,20 +705,22 @@ function accountErrorMessage(error: unknown): string {
                 />
               </div>
               <div class="field">
-                <label class="field-label" for="login-password">密码</label>
+                <label class="field-label" for="login-password">{{
+                  t('account.fields.password')
+                }}</label>
                 <NInput
                   id="login-password"
                   v-model:value="loginForm.password"
                   type="password"
                   show-password-on="click"
-                  placeholder="Paradox 账户密码"
+                  :placeholder="t('account.fields.passwordPlaceholder')"
                   :input-props="{ autocomplete: 'current-password' }"
                   @keyup.enter="doSignIn"
                 />
               </div>
               <label class="check">
                 <input v-model="loginForm.remember" type="checkbox" />
-                <span>记住登录状态</span>
+                <span>{{ t('account.fields.remember') }}</span>
               </label>
               <NButton
                 type="primary"
@@ -688,18 +728,18 @@ function accountErrorMessage(error: unknown): string {
                 :disabled="loginForm.email.trim() === '' || loginForm.password === ''"
                 @click="doSignIn"
               >
-                登录
+                {{ t('account.actions.signIn') }}
               </NButton>
               <p class="note">
-                登录后可查看账户资料与绑定状态。不登录也能启动游戏，仅游戏内账号功能不可用。
+                {{ t('account.signInNote') }}
               </p>
             </div>
           </NTabPane>
 
-          <NTabPane name="register" tab="注册">
+          <NTabPane name="register" :tab="t('account.tabs.register')">
             <div class="form">
               <div class="field">
-                <label class="field-label" for="reg-email">邮箱</label>
+                <label class="field-label" for="reg-email">{{ t('account.fields.email') }}</label>
                 <NInput
                   id="reg-email"
                   v-model:value="registerForm.email"
@@ -708,24 +748,28 @@ function accountErrorMessage(error: unknown): string {
                 />
               </div>
               <div class="field">
-                <label class="field-label" for="reg-password">密码</label>
+                <label class="field-label" for="reg-password">{{
+                  t('account.fields.password')
+                }}</label>
                 <NInput
                   id="reg-password"
                   v-model:value="registerForm.password"
                   type="password"
                   show-password-on="click"
-                  placeholder="至少 8 位"
+                  :placeholder="t('account.fields.passwordHint')"
                   :input-props="{ autocomplete: 'new-password' }"
                 />
               </div>
               <div class="field">
-                <label class="field-label" for="reg-confirm">确认密码</label>
+                <label class="field-label" for="reg-confirm">{{
+                  t('account.fields.confirmPassword')
+                }}</label>
                 <NInput
                   id="reg-confirm"
                   v-model:value="registerForm.confirm"
                   type="password"
                   show-password-on="click"
-                  placeholder="再次输入"
+                  :placeholder="t('account.fields.confirmPlaceholder')"
                   :status="registerError !== '' ? 'error' : undefined"
                   :input-props="{ autocomplete: 'new-password' }"
                 />
@@ -733,11 +777,21 @@ function accountErrorMessage(error: unknown): string {
               </div>
               <div class="field-pair">
                 <div class="field">
-                  <label class="field-label" for="reg-country">国家/地区</label>
-                  <NInput id="reg-country" v-model:value="registerForm.country" placeholder="CN" />
+                  <label class="field-label" for="reg-country">{{
+                    t('account.fields.country')
+                  }}</label>
+                  <NSelect
+                    v-model:value="registerForm.country"
+                    :options="countryList"
+                    :placeholder="t('account.fields.countryPlaceholder')"
+                    filterable
+                    :input-props="{ id: 'reg-country' }"
+                  />
                 </div>
                 <div class="field">
-                  <label class="field-label" for="reg-birth">出生日期</label>
+                  <label class="field-label" for="reg-birth">{{
+                    t('account.fields.dateOfBirth')
+                  }}</label>
                   <input
                     id="reg-birth"
                     v-model="registerForm.dateOfBirth"
@@ -748,12 +802,12 @@ function accountErrorMessage(error: unknown): string {
               </div>
               <label class="check">
                 <input v-model="registerForm.marketing" type="checkbox" />
-                <span>接收产品与活动邮件</span>
+                <span>{{ t('account.fields.marketing') }}</span>
               </label>
               <NButton type="primary" :loading="busy" :disabled="!canRegister" @click="doRegister">
-                创建账户
+                {{ t('account.actions.createAccount') }}
               </NButton>
-              <p class="note">注册后可能需要到 Paradox 官网完成邮箱验证，验证通过即可登录。</p>
+              <p class="note">{{ t('account.registerNote') }}</p>
             </div>
           </NTabPane>
         </NTabs>
@@ -762,30 +816,39 @@ function accountErrorMessage(error: unknown): string {
       <NModal
         v-model:show="eulaVisible"
         preset="card"
-        :title="eula?.title || '用户协议'"
+        :title="eula?.title || t('account.legal.eula')"
         class="eula-modal"
+        style="width: min(720px, calc(100vw - 64px))"
       >
-        <p v-if="eula?.version" class="note">版本 {{ eula.version }}</p>
-        <pre v-if="eula?.body" class="eula-body">{{ eula.body }}</pre>
-        <p v-else class="note">未获取到协议正文。</p>
+        <p v-if="eula?.version" class="note">
+          {{ t('account.legal.version', { version: eula.version }) }}
+        </p>
+        <div v-if="eula?.body" class="eula-body">
+          <EulaDocument :text="eula.body" />
+        </div>
+        <p v-else class="note">{{ t('account.legal.empty') }}</p>
       </NModal>
 
       <NModal
         v-model:show="epicDialogVisible"
         preset="card"
-        title="绑定 Epic Games"
+        :title="t('account.epic.title')"
         class="epic-modal"
         @after-leave="closeEpicDialog"
       >
-        <p class="note">在浏览器中打开下面的页面，输入短码并登录 Epic 账号。完成后会自动绑定。</p>
+        <p class="note">{{ t('account.epic.note') }}</p>
         <p class="epic-code mono">{{ epicCode?.userCode }}</p>
         <p class="epic-uri mono">{{ epicCode?.verificationUriComplete }}</p>
         <p v-if="epicMessage" class="field-error">{{ epicMessage }}</p>
-        <p v-else class="note">等待授权中…（{{ epicCode?.expiresIn ?? 0 }} 秒内有效）</p>
+        <p v-else class="note">
+          {{ t('account.epic.waiting', { seconds: epicCode?.expiresIn ?? 0 }) }}
+        </p>
         <div class="modal-actions">
-          <NButton size="small" @click="openEpicVerificationPage">重新打开页面</NButton>
+          <NButton size="small" @click="openEpicVerificationPage">
+            {{ t('account.epic.reopen') }}
+          </NButton>
           <span class="spacer" />
-          <NButton size="small" @click="closeEpicDialog">取消</NButton>
+          <NButton size="small" @click="closeEpicDialog">{{ t('common.cancel') }}</NButton>
         </div>
       </NModal>
     </aside>
@@ -794,9 +857,10 @@ function accountErrorMessage(error: unknown): string {
 
 <style scoped>
 .drawer-root {
-  /* 覆盖整窗（含标题栏）：遮罩统一压暗，避免抽屉与顶部栏两种色调拼接 */
+  /* 从标题栏下沿起覆盖内容区：面板与遮罩都不压标题栏，
+     品牌区与窗口按钮保持可见、可点，抽屉也不抢标题栏的层级 */
   position: fixed;
-  inset: 0;
+  inset: var(--h-titlebar) 0 0 0;
   z-index: 60;
   pointer-events: none;
 }
@@ -829,7 +893,6 @@ function accountErrorMessage(error: unknown): string {
   overscroll-behavior: contain;
   outline: none;
   border-left: 1px solid var(--line-strong);
-  border-radius: var(--r-modal) 0 0 0;
   background-color: var(--pop-fill);
   backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
   -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
@@ -837,7 +900,8 @@ function accountErrorMessage(error: unknown): string {
     inset 0 1px 0 var(--line-top),
     var(--shadow-edge);
   transform: translateX(calc(100% + 48px));
-  transition: transform var(--dur-drawer) var(--ease-overshoot);
+  /* 无过冲曲线 + 210ms：460ms 的弹簧曲线会让面板冲过终点 50 多像素再退回来 */
+  transition: transform var(--dur-enter) var(--ease-out);
   will-change: transform;
 }
 
@@ -877,6 +941,9 @@ function accountErrorMessage(error: unknown): string {
 }
 
 .page-body.narrow {
+  /* 宽度写死成容器宽度再受 max-width 限制：抽屉是 flex 列，auto 外边距会让
+     本元素按内容宽度收缩，切到「注册」页时整块会变窄并横向平移 */
+  width: 100%;
   max-width: 420px;
   margin: 0 auto;
 }
@@ -899,20 +966,6 @@ function accountErrorMessage(error: unknown): string {
   border: 1px solid var(--line);
   border-radius: var(--r-card);
   background: var(--face);
-}
-
-.avatar-lg {
-  width: 40px;
-  height: 40px;
-  flex: none;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font-size: 15px;
-  font-weight: 600;
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 .profile-text {
@@ -1141,11 +1194,6 @@ function accountErrorMessage(error: unknown): string {
 .eula-body {
   max-height: 50vh;
   overflow-y: auto;
-  white-space: pre-wrap;
-  font-family: inherit;
-  font-size: var(--fs-sm);
-  line-height: 1.7;
-  color: var(--ink-2);
   margin: 0;
 }
 

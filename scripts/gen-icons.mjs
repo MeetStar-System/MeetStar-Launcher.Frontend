@@ -25,6 +25,13 @@ const ICONS = [
   'radar-2',
   'settings',
   'layout-sidebar',
+  'layout-grid',
+  'home',
+  'palette',
+  'rocket',
+  'info-circle',
+  'photo',
+  'check',
 ]
 
 const src = JSON.parse(

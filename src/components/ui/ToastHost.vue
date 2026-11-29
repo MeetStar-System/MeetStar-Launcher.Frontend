@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import { dismiss, toasts } from './toast'
+
+const { t } = useI18n()
 </script>
 
 <template>
@@ -13,7 +16,7 @@ import { dismiss, toasts } from './toast'
           class="snackbar-action"
           @click="dismiss(item.id)"
         >
-          知道了
+          {{ t('common.gotIt') }}
         </button>
       </div>
     </div>

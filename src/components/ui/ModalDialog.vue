@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import Icon from './Icon.vue'
 
 /**
  * 对话框：遮罩 + 居中面板，内容区独立滚动，动作栏固定。
  * 自己实现焦点陷阱、Esc 关闭与焦点归还，不依赖任何组件库。
  */
+const { t } = useI18n()
 const props = withDefaults(
   defineProps<{
     open: boolean
@@ -83,7 +85,12 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown, true))
       >
         <header class="dialog-head">
           <h2>{{ title }}</h2>
-          <button class="icon-btn" type="button" aria-label="关闭" @click="requestClose">
+          <button
+            class="icon-btn"
+            type="button"
+            :aria-label="t('common.close')"
+            @click="requestClose"
+          >
             <Icon name="x" :size="15" />
           </button>
         </header>

@@ -31,6 +31,18 @@ export async function launchApp(name: string): Promise<void> {
   await invoke('app.launch', name)
 }
 
+/** 读取游戏安装目录声明的版本串；没有 launcher-settings.json 时返回 null */
+export async function loadGameVersion(executablePath: string): Promise<string | null> {
+  if (!hasHost()) return null
+  return invoke<string | null>('app.version', { executablePath })
+}
+
+/** 读取本机 Steam 库的横版背景图；没有缓存时返回 null */
+export async function loadArtwork(executablePath: string, locale: string): Promise<string | null> {
+  if (!hasHost()) return null
+  return invoke<string | null>('artwork.get', { executablePath, locale })
+}
+
 export async function openConfigFolder(): Promise<void> {
   if (!hasHost()) return
   await invoke('config.openFolder')

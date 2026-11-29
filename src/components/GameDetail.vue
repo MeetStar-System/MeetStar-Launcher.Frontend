@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import Btn from './ui/Btn.vue'
 import Icon from './ui/Icon.vue'
 import Tooltip from './ui/Tooltip.vue'
 import { absoluteTime, fileName, parentDir, relativeTime } from '../format'
 import type { LauncherApp } from '../types'
+
+const { t } = useI18n()
 
 const props = defineProps<{
   app: LauncherApp
@@ -45,10 +48,10 @@ function onMore(event: MouseEvent) {
       <div class="hero-body">
         <div class="hero-kicker">
           <template v-if="lastAt">
-            上次启动
+            {{ t('detail.lastLaunch') }}
             <b>{{ relativeTime(lastAt) }}</b>
           </template>
-          <template v-else>尚未启动</template>
+          <template v-else>{{ t('detail.neverLaunched') }}</template>
         </div>
 
         <h1 class="hero-title">{{ app.name }}</h1>
@@ -64,17 +67,27 @@ function onMore(event: MouseEvent) {
         <Btn variant="primary" size="lg" :disabled="launching !== null" @click="emit('launch')">
           <span v-if="busy" class="btn-spinner" aria-hidden="true" />
           <Icon v-else name="player-play-filled" :size="12" />
-          {{ busy ? '启动中' : '开始游戏' }}
+          {{ busy ? t('detail.launching') : t('detail.play') }}
         </Btn>
 
-        <Tooltip content="编辑" side="bottom">
-          <button type="button" class="icon-btn" aria-label="编辑" @click="emit('edit')">
+        <Tooltip :content="t('detail.edit')" side="bottom">
+          <button
+            type="button"
+            class="icon-btn"
+            :aria-label="t('detail.edit')"
+            @click="emit('edit')"
+          >
             <Icon name="pencil" :size="15" />
           </button>
         </Tooltip>
 
-        <Tooltip content="更多" side="bottom">
-          <button type="button" class="icon-btn" aria-label="更多操作" @click="onMore">
+        <Tooltip :content="t('detail.more')" side="bottom">
+          <button
+            type="button"
+            class="icon-btn"
+            :aria-label="t('detail.moreActions')"
+            @click="onMore"
+          >
             <Icon name="dots" :size="15" />
           </button>
         </Tooltip>
@@ -83,30 +96,32 @@ function onMore(event: MouseEvent) {
 
     <section class="block">
       <div class="block-head">
-        <h2 class="block-title">启动配置</h2>
+        <h2 class="block-title">{{ t('detail.launchConfig') }}</h2>
         <span class="spacer" />
         <span class="block-note">{{ exeName }}</span>
       </div>
 
       <dl class="kv">
-        <dt>可执行文件</dt>
+        <dt>{{ t('detail.executable') }}</dt>
         <dd>{{ app.executablePath }}</dd>
 
-        <dt>启动参数</dt>
+        <dt>{{ t('detail.arguments') }}</dt>
         <dd v-if="app.arguments">{{ app.arguments }}</dd>
-        <dd v-else class="muted">未设置</dd>
+        <dd v-else class="muted">{{ t('detail.notSet') }}</dd>
 
-        <dt>工作目录</dt>
+        <dt>{{ t('detail.workingDirectory') }}</dt>
         <dd v-if="app.workingDirectory">{{ app.workingDirectory }}</dd>
-        <dd v-else class="muted">默认使用 exe 所在目录</dd>
+        <dd v-else class="muted">{{ t('detail.defaultWorkdir') }}</dd>
       </dl>
     </section>
 
     <section v-if="history.length" class="block">
       <div class="block-head">
-        <h2 class="block-title">启动记录</h2>
+        <h2 class="block-title">{{ t('detail.history') }}</h2>
         <span class="spacer" />
-        <span class="block-note">共 {{ history.length }} 次</span>
+        <span class="block-note">{{
+          t('detail.times', { count: history.length }, history.length)
+        }}</span>
       </div>
 
       <ul class="history">
@@ -119,7 +134,7 @@ function onMore(event: MouseEvent) {
 
     <section v-if="recent.length" class="block">
       <div class="block-head">
-        <h2 class="block-title">最近启动</h2>
+        <h2 class="block-title">{{ t('detail.recent') }}</h2>
       </div>
 
       <div class="recent">

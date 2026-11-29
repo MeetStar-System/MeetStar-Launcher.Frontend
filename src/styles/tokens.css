@@ -22,7 +22,8 @@
 
   /* 尺寸：窗口骨架 */
   --h-titlebar: 40px;
-  --h-statusbar: 28px;
+  /* 侧栏收缩态轨道宽度：侧栏浮在内容之上，由 .body 的 padding 让出这块位置 */
+  --sb-rail: 64px;
   --h-control: 32px;
   --h-control-lg: 38px;
   --h-row: 54px;
@@ -103,15 +104,26 @@
   /* 紫罗兰当文字用时对比不足（#8e8cd8 on 白 ≈ 3.2:1），文字另给一档更深的 */
   --accent-text: #514db3;
   --accent-soft: rgba(142, 140, 216, 0.14);
-  --accent-ink: #14113d;
+  /* 主按钮底色：白字需要更实的底，hover/pressed 只在这组上做明暗 */
+  --accent-solid: #8e8cd8;
+  --accent-solid-hover: #9e9ce2;
+  --accent-solid-pressed: #6f6cc0;
+  /* 主色块上的前景色：中深色底用白字，浅色底由 JS 转深墨 */
+  --accent-ink: #ffffff;
   --success: #1f8f55;
   --danger: #c33a2c;
 
   --shadow-card: 0 10px 26px -20px rgba(16, 22, 32, 0.5);
   --shadow-hover: 0 14px 30px -22px rgba(16, 22, 32, 0.42);
   --shadow-pop: 0 28px 60px -24px rgba(16, 22, 32, 0.4);
+  /* 背景图上的文字用深色边缘兜底；明暗主题共用同一组阴影 */
+  --text-on-backdrop: #ffffff;
+  --text-shadow-edge: 0 2px 5px rgba(6, 9, 14, 0.55), 0 0 18px rgba(6, 9, 14, 0.32);
+  --text-shadow-edge-soft: 0 1px 2px rgba(6, 9, 14, 0.85), 0 0 10px rgba(6, 9, 14, 0.65);
   --scrim: rgba(20, 26, 36, 0.36);
-  --shadow-edge: -28px 0 64px -34px rgba(16, 22, 32, 0.34);
+  /* 抽屉左缘投影：y 正向偏移 32px，让阴影从标题栏下方 50 多像素处才渐入，
+     贴住标题栏的一段保持干净；x 向只收 -10px，沿边均匀铺开不出现断层 */
+  --shadow-edge: -10px 32px 20px -10px rgba(16, 22, 32, 0.38);
   --raised: #fbfcfe;
 
   /* 窗口按钮：跟随 Windows 的固定色，不参与明暗主题 */
@@ -148,7 +160,10 @@ html[data-theme='dark'] {
   --accent: #a5a3e8;
   --accent-text: #b9b7f2;
   --accent-soft: rgba(165, 163, 232, 0.16);
-  --accent-ink: #14113d;
+  --accent-solid: #8c8bc5;
+  --accent-solid-hover: #9593d1;
+  --accent-solid-pressed: #7c7aae;
+  --accent-ink: #ffffff;
   --success: #4ec98a;
   --danger: #e0574a;
 
@@ -156,7 +171,7 @@ html[data-theme='dark'] {
   --shadow-hover: 0 20px 44px -24px rgba(0, 0, 0, 0.9);
   --shadow-pop: 0 24px 64px -20px rgba(0, 0, 0, 0.85);
   --scrim: rgba(6, 8, 12, 0.5);
-  --shadow-edge: -28px 0 64px -30px rgba(0, 0, 0, 0.8);
+  --shadow-edge: -10px 32px 20px -10px rgba(0, 0, 0, 0.55);
   --raised: #1a2029;
 }
 

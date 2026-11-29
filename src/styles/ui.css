@@ -44,19 +44,19 @@
 }
 
 .btn-primary {
-  background: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 70%, #000);
+  background: var(--accent-solid);
+  border-color: color-mix(in srgb, var(--accent-solid) 70%, #000);
   color: var(--accent-ink);
   font-weight: 600;
 }
 
 .btn-primary:hover {
-  background: color-mix(in srgb, var(--accent) 88%, #fff);
-  border-color: var(--accent);
+  background: var(--accent-solid-hover);
+  border-color: var(--accent-solid);
 }
 
 .btn-primary:active {
-  background: color-mix(in srgb, var(--accent) 86%, #000);
+  background: var(--accent-solid-pressed);
 }
 
 .btn-ghost {
@@ -316,7 +316,7 @@
   z-index: 20;
   top: var(--h-titlebar);
   right: 0;
-  bottom: var(--h-statusbar);
+  bottom: 0;
   width: 400px;
   display: flex;
   flex-direction: column;

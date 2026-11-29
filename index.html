@@ -16,6 +16,28 @@
         if (material === 'acrylic' || material === 'frosted' || material === 'solid') {
           document.documentElement.dataset.material = material
         }
+        // 自定义强调色的派生变量由 JS 计算，这里先套缓存，避免首帧闪默认紫罗兰
+        const cached = localStorage.getItem('meetstar.accent.vars')
+        if (cached) {
+          const parsed = JSON.parse(cached)
+          if (parsed && parsed.mode === document.documentElement.dataset.theme) {
+            const names = [
+              '--accent',
+              '--accent-text',
+              '--accent-soft',
+              '--accent-solid',
+              '--accent-solid-hover',
+              '--accent-solid-pressed',
+              '--accent-ink',
+            ]
+            for (const name of names) {
+              const value = parsed.vars && parsed.vars[name]
+              if (typeof value === 'string' && value) {
+                document.documentElement.style.setProperty(name, value)
+              }
+            }
+          }
+        }
       } catch {
         /* 隐私模式下 localStorage 不可用，保持默认亮色与亚克力 */
       }
